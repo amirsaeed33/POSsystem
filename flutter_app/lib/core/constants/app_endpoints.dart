@@ -8,6 +8,7 @@ class AppEndpoints {
   static const String authenticate = 'api/TokenAuth/Authenticate';
   static const String isTenantAvailable = 'api/services/app/Account/IsTenantAvailable';
   static const String getCurrentLogin = 'api/services/app/Session/GetCurrentLoginInformations';
+  static const String getBranchLookup = 'api/services/app/Branch/GetLookup';
 
   // Customer Online Ordering (OnlineOrderService.cs)
   static const String getOnlineBranches = 'api/services/app/CustomerOrder/GetOnlineBranches';

@@ -40,6 +40,7 @@ class _CustomerShellScreenState extends State<CustomerShellScreen> {
   void initState() {
     super.initState();
     widget.cartService.addListener(_onCartChanged);
+    widget.cartService.restoreCustomerPhone();
     _loadBranches();
   }
 

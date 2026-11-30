@@ -1,14 +1,18 @@
 import '../core/api/json_helpers.dart';
 
+/// Backend `TableStatus`: Available=0, Occupied=1, Billed=2, Reserved=3
 class RestaurantTableDto {
   final int id;
   final String tableNumber;
   final int capacity;
-  final int status; // 0=Available, 1=Occupied, 2=Reserved, 3=Billed
+  final int status;
   final int? waiterId;
   final String? waiterName;
   final int? activeOrderId;
   final double? activeOrderAmount;
+  final String? area;
+  final bool isCarBay;
+  final String? currentVehicleNumber;
 
   RestaurantTableDto({
     required this.id,
@@ -19,12 +23,24 @@ class RestaurantTableDto {
     this.waiterName,
     this.activeOrderId,
     this.activeOrderAmount,
+    this.area,
+    this.isCarBay = false,
+    this.currentVehicleNumber,
   });
 
   bool get isAvailable => status == 0;
   bool get isOccupied => status == 1;
-  bool get isReserved => status == 2;
-  bool get isBilled => status == 3;
+  bool get isBilled => status == 2;
+  bool get isReserved => status == 3;
+
+  String get displayTitle {
+    if (isCarBay) {
+      final plate = currentVehicleNumber?.trim();
+      if (plate != null && plate.isNotEmpty) return plate;
+      return tableNumber.isNotEmpty ? tableNumber : 'Car bay';
+    }
+    return tableNumber.isNotEmpty ? tableNumber : 'Table #$id';
+  }
 
   String get statusText {
     switch (status) {
@@ -33,9 +49,9 @@ class RestaurantTableDto {
       case 1:
         return 'Occupied';
       case 2:
-        return 'Reserved';
-      case 3:
         return 'Billed';
+      case 3:
+        return 'Reserved';
       default:
         return 'Available';
     }
@@ -44,14 +60,17 @@ class RestaurantTableDto {
   factory RestaurantTableDto.fromJson(Map<String, dynamic> json) {
     return RestaurantTableDto(
       id: asInt(json['id']),
-      tableNumber: json['tableNumber']?.toString() ?? 'T-${asInt(json['id'])}',
+      tableNumber: (json['tableNo'] ?? json['tableNumber'] ?? 'T-${asInt(json['id'])}').toString(),
       capacity: asInt(json['capacity'], 4),
       status: asInt(json['status']),
       waiterId: asIntOrNull(json['waiterId']),
       waiterName: asStringOrNull(json['waiterName']),
-      activeOrderId: asIntOrNull(json['activeOrderId']),
+      activeOrderId: asIntOrNull(json['currentOrderId'] ?? json['activeOrderId']),
       activeOrderAmount:
           json['activeOrderAmount'] == null ? null : asDouble(json['activeOrderAmount']),
+      area: asStringOrNull(json['area']),
+      isCarBay: asBool(json['isCarBay']),
+      currentVehicleNumber: asStringOrNull(json['currentVehicleNumber']),
     );
   }
 }
@@ -84,9 +103,9 @@ class RestaurantOrderItemDto {
       productName: json['productName']?.toString() ?? 'Item',
       quantity: asDouble(json['quantity'], 1),
       unitPrice: asDouble(json['unitPrice']),
-      totalPrice: asDouble(json['totalPrice']),
-      notes: asStringOrNull(json['notes']),
-      isPrinted: asBool(json['isPrinted']),
+      totalPrice: asDouble(json['lineTotal'] ?? json['totalPrice']),
+      notes: asStringOrNull(json['kitchenNotes'] ?? json['notes']),
+      isPrinted: asBool(json['isSentToKitchen'] ?? json['isPrinted']),
     );
   }
 
@@ -96,9 +115,8 @@ class RestaurantOrderItemDto {
         'productName': productName,
         'quantity': quantity,
         'unitPrice': unitPrice,
-        'totalPrice': totalPrice,
-        if (notes != null) 'notes': notes,
-        'isPrinted': isPrinted,
+        'kitchenNotes': notes,
+        'isSentToKitchen': isPrinted,
       };
 }
 
@@ -107,6 +125,7 @@ class RestaurantOrderDto {
   final String orderNo;
   final int? tableId;
   final String? tableName;
+  final int branchId;
   final int covers;
   final double subTotal;
   final double grandTotal;
@@ -118,6 +137,7 @@ class RestaurantOrderDto {
     required this.orderNo,
     this.tableId,
     this.tableName,
+    this.branchId = 0,
     this.covers = 1,
     required this.subTotal,
     required this.grandTotal,
@@ -126,20 +146,26 @@ class RestaurantOrderDto {
   });
 
   factory RestaurantOrderDto.fromJson(Map<String, dynamic> json) {
+    final rawLines = json['lines'] ?? json['items'];
+    final items = <RestaurantOrderItemDto>[];
+    if (rawLines is List) {
+      for (final i in rawLines) {
+        if (i is Map) {
+          items.add(RestaurantOrderItemDto.fromJson(Map<String, dynamic>.from(i)));
+        }
+      }
+    }
     return RestaurantOrderDto(
       id: asInt(json['id']),
       orderNo: json['orderNo']?.toString() ?? '#${asInt(json['id'])}',
       tableId: asIntOrNull(json['tableId']),
-      tableName: asStringOrNull(json['tableName']),
+      tableName: asStringOrNull(json['tableNo'] ?? json['tableName']),
+      branchId: asInt(json['branchId']),
       covers: asInt(json['covers'], 1),
       subTotal: asDouble(json['subTotal']),
       grandTotal: asDouble(json['grandTotal']),
       status: asInt(json['status']),
-      items: (json['items'] as List<dynamic>?)
-              ?.map((i) => RestaurantOrderItemDto.fromJson(Map<String, dynamic>.from(i as Map)))
-              .toList() ??
-          [],
+      items: items,
     );
   }
 }
-

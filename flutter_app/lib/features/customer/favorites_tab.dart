@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/branch_ui_copy.dart';
 import '../../models/product_models.dart';
@@ -52,10 +55,42 @@ class _FavoritesTabState extends State<FavoritesTab> {
     if (mounted) setState(() {});
   }
 
+  Future<Set<int>> _localIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final branchId = widget.branchId ?? 0;
+      final key = branchId > 0 ? 'smartpos_store_favorites_$branchId' : 'smartpos_store_favorites';
+      final json = prefs.getString(key) ?? prefs.getString('smartpos_store_favorites') ?? '';
+      if (json.isEmpty) return {};
+      return (jsonDecode(json) as List)
+          .map((e) => int.tryParse('$e') ?? 0)
+          .where((id) => id > 0)
+          .toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _persist(Set<int> ids) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final branchId = widget.branchId ?? 0;
+      final key = branchId > 0 ? 'smartpos_store_favorites_$branchId' : 'smartpos_store_favorites';
+      final json = jsonEncode(ids.toList());
+      await prefs.setString(key, json);
+      await prefs.setString('smartpos_store_favorites', json);
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final ids = await widget.catalogService.getFavoriteProductIds(branchId: widget.branchId);
+      final phone = widget.cartService.customerPhone.trim();
+      final serverIds = await widget.catalogService.getFavoriteProductIds(
+        branchId: widget.branchId,
+        phone: phone.isNotEmpty ? phone : null,
+      );
+      final ids = {...await _localIds(), ...serverIds};
       final catalog = await widget.catalogService.getCatalog(widget.branchId);
       final favs = catalog.where((p) => ids.contains(p.id)).toList();
       if (!mounted) return;
@@ -70,6 +105,18 @@ class _FavoritesTabState extends State<FavoritesTab> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _toggleFavorite(OnlineProductDto product) async {
+    final phone = widget.cartService.customerPhone.trim();
+    setState(() => _favorites = _favorites.where((p) => p.id != product.id).toList());
+    final remaining = _favorites.map((p) => p.id).toSet();
+    await _persist(remaining);
+    await widget.catalogService.toggleFavorite(
+      product.id,
+      branchId: widget.branchId,
+      phone: phone.isNotEmpty ? phone : null,
+    );
   }
 
   @override
@@ -113,6 +160,7 @@ class _FavoritesTabState extends State<FavoritesTab> {
                       product: p,
                       isFavorite: true,
                       inCartQty: widget.cartService.getQuantityForProduct(p.id),
+                      onToggleFavorite: () => _toggleFavorite(p),
                       onTap: () {
                         ProductDetailSheet.show(
                           context: context,

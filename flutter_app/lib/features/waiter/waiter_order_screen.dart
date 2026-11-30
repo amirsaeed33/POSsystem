@@ -203,24 +203,25 @@ class _WaiterOrderScreenState extends State<WaiterOrderScreen> {
               'productName': i.productName,
               'quantity': i.quantity,
               'unitPrice': i.unitPrice,
-              'totalPrice': i.totalPrice,
-              if (i.notes != null) 'notes': i.notes,
-              'isPrinted': i.isPrinted,
+              if (i.notes != null) 'kitchenNotes': i.notes,
+              'isSentToKitchen': i.isPrinted,
             }),
         ..._draft.map((d) => {
               'productId': d.productId,
               'productName': d.name,
               'quantity': d.qty,
               'unitPrice': d.unitPrice,
-              'totalPrice': d.unitPrice * d.qty,
-              'isPrinted': false,
+              'isSentToKitchen': false,
             }),
       ];
+      final branchId = widget.sessionService.branchId ?? _order.branchId;
       final saved = await widget.waiterService.saveOrder({
         'id': _order.id,
+        'branchId': branchId,
         'tableId': widget.table.id,
-        'covers': _order.covers,
-        'items': lines,
+        'tableNo': widget.table.tableNumber,
+        'waiterName': widget.sessionService.currentUser?.displayName,
+        'lines': lines,
       });
       await widget.waiterService.sendToKitchen(saved.id);
       if (!mounted) return;

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/branch_ui_copy.dart';
 import '../../models/branch_models.dart';
@@ -38,6 +40,7 @@ class _CustomerOrderTabState extends State<CustomerOrderTab> {
 
   List<OnlineProductDto> _products = [];
   Set<int> _favoriteIds = {};
+  List<String> _backendCategories = [];
   List<String> _categories = ['All'];
   String _selectedCategory = 'All';
   String _searchQuery = '';
@@ -73,13 +76,40 @@ class _CustomerOrderTabState extends State<CustomerOrderTab> {
   }
 
   void _rebuildCategories() {
-    final catSet = <String>{'All'};
-    for (final p in _products) {
-      if (p.categoryName != null && p.categoryName!.trim().isNotEmpty) {
-        catSet.add(p.categoryName!.trim());
-      }
+    final regular = <String>{};
+    for (final c in _backendCategories) {
+      final trimmed = c.trim();
+      if (trimmed.isEmpty) continue;
+      final lower = trimmed.toLowerCase();
+      if (lower == 'all' || lower.contains('deal')) continue;
+      regular.add(trimmed);
     }
-    _categories = catSet.toList();
+    for (final p in _products) {
+      final name = p.categoryName?.trim() ?? '';
+      if (name.isEmpty) continue;
+      final lower = name.toLowerCase();
+      if (lower == 'all' || lower.contains('deal')) continue;
+      regular.add(name);
+    }
+    final sorted = regular.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    _categories = ['All', ...sorted];
+  }
+
+  Future<Set<int>> _loadLocalFavoriteIds(int? branchId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key =
+          (branchId != null && branchId > 0) ? 'smartpos_store_favorites_$branchId' : 'smartpos_store_favorites';
+      final json = prefs.getString(key) ?? prefs.getString('smartpos_store_favorites') ?? '';
+      if (json.isEmpty) return {};
+      return (jsonDecode(json) as List)
+          .map((e) => int.tryParse('$e') ?? 0)
+          .where((id) => id > 0)
+          .toSet();
+    } catch (_) {
+      return {};
+    }
   }
 
   Future<void> _reloadCatalog() async {
@@ -90,6 +120,7 @@ class _CustomerOrderTabState extends State<CustomerOrderTab> {
     });
 
     final branchId = widget.currentBranch?.id;
+    final phone = widget.cartService.customerPhone.trim();
 
     try {
       final results = await Future.wait([
@@ -100,17 +131,24 @@ class _CustomerOrderTabState extends State<CustomerOrderTab> {
           categoryName: _selectedCategory == 'All' ? null : _selectedCategory,
           keyword: _searchQuery.isEmpty ? null : _searchQuery,
         ),
-        widget.catalogService.getFavoriteProductIds(branchId: branchId),
+        widget.catalogService.getOnlineCategories(branchId: branchId),
+        widget.catalogService.getFavoriteProductIds(
+          branchId: branchId,
+          phone: phone.isNotEmpty ? phone : null,
+        ),
       ]);
 
       final page = results[0] as ({List<OnlineProductDto> items, int totalCount});
-      final favIds = results[1] as Set<int>;
+      final cats = results[1] as List<OnlineCategoryDto>;
+      final serverFavs = results[2] as Set<int>;
+      final localFavs = await _loadLocalFavoriteIds(branchId);
 
       if (mounted) {
         setState(() {
           _products = page.items;
           _totalCount = page.totalCount;
-          _favoriteIds = favIds;
+          _backendCategories = cats.map((c) => c.name.trim()).where((n) => n.isNotEmpty).toList();
+          _favoriteIds = {...localFavs, ...serverFavs};
           _rebuildCategories();
           _isLoading = false;
         });
@@ -139,7 +177,6 @@ class _CustomerOrderTabState extends State<CustomerOrderTab> {
         setState(() {
           _products = [..._products, ...page.items];
           _totalCount = page.totalCount;
-          _rebuildCategories();
           _isLoadingMore = false;
         });
       }
@@ -164,9 +201,28 @@ class _CustomerOrderTabState extends State<CustomerOrderTab> {
   }
 
   Future<void> _toggleFavorite(int productId) async {
-    await widget.catalogService.toggleFavorite(productId, branchId: widget.currentBranch?.id);
-    final ids = await widget.catalogService.getFavoriteProductIds(branchId: widget.currentBranch?.id);
-    if (mounted) setState(() => _favoriteIds = ids);
+    final wasFav = _favoriteIds.contains(productId);
+    setState(() {
+      if (wasFav) {
+        _favoriteIds.remove(productId);
+      } else {
+        _favoriteIds.add(productId);
+      }
+    });
+    final phone = widget.cartService.customerPhone.trim();
+    await widget.catalogService.toggleFavorite(
+      productId,
+      branchId: widget.currentBranch?.id,
+      phone: phone.isNotEmpty ? phone : null,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final branchId = widget.currentBranch?.id ?? 0;
+      final key = branchId > 0 ? 'smartpos_store_favorites_$branchId' : 'smartpos_store_favorites';
+      final json = jsonEncode(_favoriteIds.toList());
+      await prefs.setString(key, json);
+      await prefs.setString('smartpos_store_favorites', json);
+    } catch (_) {}
   }
 
   @override

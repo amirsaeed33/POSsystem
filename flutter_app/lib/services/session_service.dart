@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../core/api/abp_api_client.dart';
 import '../core/api/api_exceptions.dart';
+import '../core/api/json_helpers.dart';
 import '../core/constants/app_endpoints.dart';
 import '../core/storage/session_storage.dart';
 import '../models/auth_models.dart';
@@ -133,8 +134,36 @@ class SessionService extends ChangeNotifier {
       }
     } catch (_) {}
 
+    // Staff without user.branchId still need SmartPos.BranchId for tables/orders.
+    await ensureStaffBranch();
+
     notifyListeners();
     return auth;
+  }
+
+  /// Like Angular BranchContext: use user branch, else first lookup branch.
+  Future<void> ensureStaffBranch() async {
+    if (_branchId != null && _branchId! > 0) {
+      // Ensure header prefs are set even if only memory had the value.
+      await _storage.setBranchId(_branchId!);
+      return;
+    }
+    try {
+      final res = await _api.get(AppEndpoints.getBranchLookup);
+      List raw = [];
+      if (res is Map && res['items'] is List) {
+        raw = res['items'] as List;
+      } else if (res is List) {
+        raw = res;
+      }
+      if (raw.isEmpty) return;
+      final first = Map<String, dynamic>.from(raw.first as Map);
+      final id = asInt(first['id']);
+      final name = (first['name'] ?? first['displayName'] ?? 'Branch').toString();
+      if (id > 0) {
+        await setBranch(id, name);
+      }
+    } catch (_) {}
   }
 
   Future<void> logout() async {

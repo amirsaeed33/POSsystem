@@ -36,6 +36,7 @@ class _RiderDashboardScreenState extends State<RiderDashboardScreen> {
   ];
 
   bool _isLoading = true;
+  String? _loadError;
   final Set<int> _busyIds = {};
   List<RiderOrderDto> _orders = [];
   RiderDashboardStatsDto? _stats;
@@ -64,15 +65,30 @@ class _RiderDashboardScreenState extends State<RiderDashboardScreen> {
   }
 
   Future<void> _load({bool silent = false}) async {
-    if (!silent) setState(() => _isLoading = true);
-    final stats = await widget.riderService.getDashboardStats();
-    final orders = await widget.riderService.getAssignedOrders();
-    if (!mounted) return;
-    setState(() {
-      _stats = stats;
-      _orders = orders;
-      _isLoading = false;
+    if (!silent) setState(() {
+      _isLoading = true;
+      _loadError = null;
     });
+    await widget.sessionService.ensureStaffBranch();
+    try {
+      final stats = await widget.riderService.getDashboardStats();
+      final orders = await widget.riderService.getAssignedOrders();
+      if (!mounted) return;
+      setState(() {
+        _stats = stats;
+        _orders = orders;
+        _isLoading = false;
+        if (!silent && stats == null && orders.isEmpty) {
+          _loadError = 'Could not load deliveries. Pull to refresh or check your connection.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        if (!silent) _loadError = e.toString();
+      });
+    }
   }
 
   void _toast(String msg, {bool error = false}) {
@@ -436,10 +452,25 @@ class _RiderDashboardScreenState extends State<RiderDashboardScreen> {
       decoration: StaffTheme.softCard(),
       child: Column(
         children: [
-          Icon(Icons.map_outlined, size: 42, color: StaffTheme.riderWater.withValues(alpha: 0.7)),
+          Icon(
+            _loadError != null ? Icons.cloud_off_outlined : Icons.map_outlined,
+            size: 42,
+            color: StaffTheme.riderWater.withValues(alpha: 0.7),
+          ),
           const SizedBox(height: 10),
-          Text('No active deliveries', style: StaffTheme.title(size: 16)),
-          Text('New assignments will appear here', style: StaffTheme.body(size: 13)),
+          Text(
+            _loadError != null ? 'Unable to load deliveries' : 'No active deliveries',
+            style: StaffTheme.title(size: 16),
+          ),
+          Text(
+            _loadError ?? 'New assignments will appear here',
+            style: StaffTheme.body(size: 13),
+            textAlign: TextAlign.center,
+          ),
+          if (_loadError != null) ...[
+            const SizedBox(height: 12),
+            FilledButton(onPressed: _load, child: const Text('Retry')),
+          ],
         ],
       ),
     );

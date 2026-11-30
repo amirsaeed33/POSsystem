@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../models/cart_models.dart';
 
@@ -18,6 +19,18 @@ class CartService extends ChangeNotifier {
   double? _latitude;
   double? _longitude;
   double _minimumOrderAmount = 0;
+
+  /// Restore phone saved from checkout / previous session (for favorites sync).
+  Future<void> restoreCustomerPhone() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final phone = prefs.getString('sp.customerPhone');
+      if (phone != null && phone.trim().isNotEmpty) {
+        _customerPhone = phone.trim();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
 
   List<CartItem> get items => List.unmodifiable(_items);
   OrderType get orderType => _orderType;
@@ -91,7 +104,14 @@ class CartService extends ChangeNotifier {
     String? notes,
   }) {
     if (name != null) _customerName = name;
-    if (phone != null) _customerPhone = phone;
+    if (phone != null) {
+      _customerPhone = phone;
+      if (phone.trim().isNotEmpty) {
+        SharedPreferences.getInstance().then((prefs) {
+          prefs.setString('sp.customerPhone', phone.trim());
+        });
+      }
+    }
     if (address != null) _deliveryAddress = address;
     if (landmark != null) _deliveryLandmark = landmark;
     if (notes != null) _orderNotes = notes;

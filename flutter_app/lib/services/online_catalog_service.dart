@@ -256,11 +256,22 @@ class OnlineCatalogService {
     return null;
   }
 
-  Future<Set<int>> getFavoriteProductIds({int? branchId}) async {
+  Future<Set<int>> getFavoriteProductIds({
+    int? branchId,
+    String? phone,
+    int? customerId,
+  }) async {
     try {
-      final url = branchId != null
-          ? '${AppEndpoints.getFavoriteProductIds}?branchId=$branchId'
-          : AppEndpoints.getFavoriteProductIds;
+      final params = <String, String>{};
+      if (branchId != null && branchId > 0) params['BranchId'] = '$branchId';
+      if (phone != null && phone.trim().isNotEmpty) params['Phone'] = phone.trim();
+      if (customerId != null && customerId > 0) params['CustomerId'] = '$customerId';
+      final qs = params.entries
+          .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
+          .join('&');
+      final url = qs.isEmpty
+          ? AppEndpoints.getFavoriteProductIds
+          : '${AppEndpoints.getFavoriteProductIds}?$qs';
       final res = await _api.get(url);
       if (res is List) {
         return res.map((e) => asInt(e)).where((id) => id > 0).toSet();
@@ -269,11 +280,18 @@ class OnlineCatalogService {
     return {};
   }
 
-  Future<bool> toggleFavorite(int productId, {int? branchId}) async {
+  Future<bool> toggleFavorite(
+    int productId, {
+    int? branchId,
+    String? phone,
+    int? customerId,
+  }) async {
     try {
       final res = await _api.post(AppEndpoints.toggleFavorite, data: {
         'productId': productId,
-        if (branchId != null) 'branchId': branchId,
+        if (branchId != null && branchId > 0) 'branchId': branchId,
+        if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+        if (customerId != null && customerId > 0) 'customerId': customerId,
       });
       if (res is Map) {
         return asBool(res['isFavorite'] ?? res['added'] ?? res['result']);

@@ -18,13 +18,23 @@ class WaiterService {
           .map((t) => RestaurantTableDto.fromJson(Map<String, dynamic>.from(t as Map)))
           .toList();
     }
+    if (res is Map && res['items'] is List) {
+      return (res['items'] as List)
+          .map((t) => RestaurantTableDto.fromJson(Map<String, dynamic>.from(t as Map)))
+          .toList();
+    }
     return [];
   }
 
-  Future<void> assignWaiter(int tableId, int waiterId) async {
+  Future<void> assignWaiter({
+    required int tableId,
+    int? waiterId,
+    String? waiterName,
+  }) async {
     await _api.post(AppEndpoints.assignWaiter, data: {
       'tableId': tableId,
-      'waiterId': waiterId,
+      if (waiterId != null) 'waiterId': waiterId,
+      if (waiterName != null && waiterName.trim().isNotEmpty) 'waiterName': waiterName.trim(),
     });
   }
 
@@ -62,14 +72,20 @@ class WaiterService {
   }
 
   Future<RestaurantOrderDto> openTableSession({
+    required int branchId,
     required int tableId,
-    required int covers,
+    String? waiterName,
+    String? carNumber,
     int? customerId,
+    String? notes,
   }) async {
     final res = await _api.post(AppEndpoints.openTableSession, data: {
+      'branchId': branchId,
       'tableId': tableId,
-      'covers': covers,
+      if (waiterName != null && waiterName.trim().isNotEmpty) 'waiterName': waiterName.trim(),
+      if (carNumber != null && carNumber.trim().isNotEmpty) 'carNumber': carNumber.trim(),
       if (customerId != null) 'customerId': customerId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
     });
     return RestaurantOrderDto.fromJson(Map<String, dynamic>.from(res as Map));
   }
