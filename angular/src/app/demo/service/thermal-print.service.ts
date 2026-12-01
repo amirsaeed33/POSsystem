@@ -121,10 +121,10 @@ export class ThermalPrintService {
     // =========================================================================
     public getBaseThermalStyles(paperSize: ThermalPaperSize): string {
         const is58 = paperSize === '58mm';
-        // Keep content inside paper width and leave visible left/right gaps.
+        // Use nearly full paper width; keep only a tiny edge for thermal feed.
         const bodyWidth = is58 ? '58mm' : '80mm';
-        const sidePad = is58 ? '2.5mm' : '3.5mm';
-        const bodyPad = is58 ? `1.5mm ${sidePad}` : `2.5mm ${sidePad}`;
+        const sidePad = is58 ? '0.8mm' : '1mm';
+        const bodyPad = is58 ? `1mm ${sidePad}` : `1.5mm ${sidePad}`;
         const baseFontSize = is58 ? '9px' : '11.5px';
         const titleFontSize = is58 ? '11.5px' : '14px';
         const subTitleFontSize = is58 ? '10px' : '13px';
@@ -137,7 +137,7 @@ export class ThermalPrintService {
             }
             @media print {
                 html, body {
-                    width: 100% !important;
+                    width: ${bodyWidth} !important;
                     max-width: ${bodyWidth} !important;
                     margin: 0 !important;
                     padding: ${bodyPad} !important;
@@ -152,15 +152,20 @@ export class ThermalPrintService {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
+            html {
+                width: ${bodyWidth};
+                margin: 0;
+                padding: 0;
+            }
             body {
                 font-family: Arial, Helvetica, 'Segoe UI', sans-serif;
                 font-size: ${baseFontSize};
                 line-height: 1.3;
                 color: #000000;
                 background: #ffffff;
-                width: 100%;
+                width: ${bodyWidth};
                 max-width: ${bodyWidth};
-                margin: 0 auto;
+                margin: 0;
                 padding: ${bodyPad};
                 font-weight: 400;
                 overflow-x: hidden;
@@ -259,8 +264,8 @@ export class ThermalPrintService {
                 padding-right: 0;
             }
             .logo-img {
-                width: ${is58 ? '80%' : '76%'};
-                max-width: ${is58 ? '48mm' : '70mm'};
+                width: 100%;
+                max-width: 100%;
                 max-height: ${is58 ? '85px' : '115px'};
                 height: auto;
                 margin: 0 auto 3px auto;
