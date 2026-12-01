@@ -185,6 +185,126 @@
             </div>
         </div>
 
+        <!-- Variants (restaurant create) — saved as a Size / options modifier group -->
+        <div
+            class="surface-card p-3 border-round border-1 surface-border flex flex-column gap-2"
+            *ngIf="showVariantsSection"
+        >
+            <div class="flex align-items-center justify-content-between flex-wrap gap-2">
+                <div class="flex align-items-center gap-2">
+                    <i class="pi pi-tags text-primary font-bold"></i>
+                    <span class="font-semibold text-900">Variants</span>
+                    <span class="text-xs text-500">(optional — sizes / options)</span>
+                </div>
+                <button
+                    pButton
+                    type="button"
+                    icon="pi pi-plus"
+                    label="Add variant"
+                    class="p-button-outlined p-button-primary py-1 px-2 text-xs"
+                    (click)="addVariant()"
+                    [disabled]="saving"
+                ></button>
+            </div>
+            <small class="text-500">
+                Sizes or options customers pick (e.g. Small, Large). Extra price is added on top of sale price unless marked Included.
+            </small>
+
+            <div class="flex flex-column gap-2">
+                <label for="variantGroupName" class="font-medium text-sm">Variant group name</label>
+                <input
+                    id="variantGroupName"
+                    type="text"
+                    pInputText
+                    class="w-full"
+                    maxlength="64"
+                    [(ngModel)]="variantGroupName"
+                    placeholder="Size"
+                    [disabled]="saving"
+                />
+            </div>
+
+            <div class="flex align-items-center gap-1 flex-wrap" *ngIf="isRestaurant">
+                <span class="text-xs text-500 mr-1">Quick add:</span>
+                <button
+                    *ngFor="let size of sizeQuickOptions"
+                    pButton
+                    type="button"
+                    [label]="size"
+                    class="p-button-outlined p-button-secondary py-1 px-2 text-xs"
+                    (click)="addSizeChip(size)"
+                    [disabled]="saving"
+                ></button>
+            </div>
+
+            <div
+                *ngIf="variants.length === 0"
+                class="text-xs text-500 py-3 text-center surface-50 border-round"
+            >
+                No variants yet. Use Quick add or Add variant.
+            </div>
+
+            <div *ngIf="variants.length > 0" class="flex flex-column gap-2 mt-1 max-h-16rem overflow-y-auto pr-1">
+                <div
+                    *ngFor="let variant of variants; let i = index"
+                    class="p-2 border-1 surface-border border-round surface-50 flex flex-column gap-2"
+                >
+                    <div class="flex align-items-center justify-content-between gap-2">
+                        <span class="text-sm font-semibold text-700">Variant {{ i + 1 }}</span>
+                        <button
+                            pButton
+                            type="button"
+                            icon="pi pi-trash"
+                            class="p-button-text p-button-danger p-button-sm"
+                            (click)="removeVariant(i)"
+                            [disabled]="saving"
+                            pTooltip="Remove variant"
+                        ></button>
+                    </div>
+                    <div class="formgrid grid">
+                        <div class="field col-12 md:col-5 mb-0 flex flex-column gap-1">
+                            <label class="text-xs font-medium">Name</label>
+                            <input
+                                type="text"
+                                pInputText
+                                class="w-full p-inputtext-sm"
+                                [(ngModel)]="variant.name"
+                                placeholder="e.g. Large"
+                                maxlength="128"
+                                [disabled]="saving"
+                            />
+                        </div>
+                        <div class="field col-12 md:col-4 mb-0 flex flex-column gap-1">
+                            <label class="text-xs font-medium">Extra price</label>
+                            <p-inputNumber
+                                [(ngModel)]="variant.extraPrice"
+                                mode="decimal"
+                                [minFractionDigits]="0"
+                                [maxFractionDigits]="2"
+                                [min]="0"
+                                placeholder="0 = Free"
+                                styleClass="w-full"
+                                inputStyleClass="w-full p-inputtext-sm"
+                                [disabled]="saving || variant.includedInBasePrice"
+                            ></p-inputNumber>
+                        </div>
+                        <div class="field col-12 md:col-3 mb-0 flex flex-column gap-1 justify-content-end">
+                            <div class="flex align-items-center gap-2 mt-3">
+                                <p-checkbox
+                                    [binary]="true"
+                                    [ngModel]="variant.includedInBasePrice"
+                                    (ngModelChange)="onVariantIncludedChange(variant, $event)"
+                                    [disabled]="saving"
+                                    inputId="variantIncluded{{ i }}"
+                                ></p-checkbox>
+                                <label [for]="'variantIncluded' + i" class="text-sm cursor-pointer">Included</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Technical Specifications / Attributes (non-restaurant only) -->
         <div class="surface-card p-3 border-round border-1 surface-border flex flex-column gap-2" *ngIf="!isRestaurant">
             <div class="flex align-items-center justify-content-between flex-wrap gap-2">

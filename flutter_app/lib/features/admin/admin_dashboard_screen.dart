@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/staff_theme.dart';
 import '../../services/session_service.dart';
 import '../../services/dashboard_service.dart';
+import 'create_product_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   final SessionService sessionService;
@@ -99,6 +100,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               )),
               const Spacer(),
               IconButton(
+                tooltip: 'Create product',
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CreateProductScreen(
+                        sessionService: widget.sessionService,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add_box_outlined, color: StaffTheme.adminGold),
+              ),
+              IconButton(
                 onPressed: _load,
                 icon: const Icon(Icons.refresh, color: StaffTheme.adminCream),
               ),
@@ -140,6 +154,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => CreateProductScreen(
+                      sessionService: widget.sessionService,
+                    ),
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: StaffTheme.adminGold,
+                foregroundColor: StaffTheme.adminInk,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              icon: const Icon(Icons.add),
+              label: Text(
+                'Create product',
+                style: GoogleFonts.manrope(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
             ),
           ),
         ],

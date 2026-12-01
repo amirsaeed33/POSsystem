@@ -59,4 +59,11 @@ class AppEndpoints {
   // Admin (DashboardService.cs)
   static const String getDashboard = 'api/services/app/Dashboard/Get';
   static const String getOnlineOrderPipeline = 'api/services/app/Dashboard/GetOnlineOrderPipeline';
+
+  // Products (admin create)
+  static const String productCreate = 'api/services/app/Product/Create';
+  static const String categoryGetAll = 'api/services/app/Category/GetAll';
+  static const String brandGetAll = 'api/services/app/Brand/GetAll';
+  static const String unitGetAll = 'api/services/app/Unit/GetAll';
+  static const String modifierCreateGroup = 'api/services/app/ProductModifier/CreateGroup';
 }

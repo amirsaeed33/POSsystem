@@ -18,6 +18,7 @@ import { BrandService } from 'src/app/demo/service/brand.service';
 import { UnitService } from 'src/app/demo/service/unit.service';
 import { BranchService } from 'src/app/demo/service/branch.service';
 import { BranchContextService } from 'src/app/demo/service/branch-context.service';
+import { ProductModifierService } from 'src/app/demo/service/product-modifier.service';
 import { PermissionService } from 'src/app/demo/service/permission.service';
 import { PermissionNames } from 'src/app/demo/api/permission-names';
 import { sweetToast } from 'src/app/demo/utils/sweet-toast';
@@ -25,6 +26,13 @@ import { sweetToast } from 'src/app/demo/utils/sweet-toast';
 export interface ProductSpecItem {
     key: string;
     value: string;
+}
+
+export interface ProductVariantDraft {
+    name: string;
+    /** Add-on amount when not included in base sale price. */
+    extraPrice: number | null;
+    includedInBasePrice: boolean;
 }
 
 @Component({
@@ -47,6 +55,10 @@ export class ProductFormDialogComponent implements OnChanges {
 
     product: ProductDto = this.emptyProduct();
     specItems: ProductSpecItem[] = [];
+    /** Draft variants for create (restaurant) — saved as a ProductModifier group. */
+    variantGroupName = 'Size';
+    variants: ProductVariantDraft[] = [];
+    readonly sizeQuickOptions = ['Small', 'Medium', 'Large', 'XL'];
     categories: CategoryDto[] = [];
     brands: BrandDto[] = [];
     units: UnitDto[] = [];
@@ -74,9 +86,15 @@ export class ProductFormDialogComponent implements OnChanges {
         private unitService: UnitService,
         private branchService: BranchService,
         private branchContext: BranchContextService,
+        private productModifierService: ProductModifierService,
         private permissionService: PermissionService,
         private messageService: MessageService
     ) {}
+
+    /** Variants UI only on restaurant create (edit uses Modifiers & Add-ons). */
+    get showVariantsSection(): boolean {
+        return this.isRestaurant && !this.productId;
+    }
 
     get isRestaurant(): boolean {
         return this.branchContext.isRestaurant();
@@ -323,8 +341,32 @@ export class ProductFormDialogComponent implements OnChanges {
               } as CreateProductDto);
 
         const wasCreate = !this.productId;
+        const variantsToSave = wasCreate ? this.getNamedVariants() : [];
+        const variantGroup = (this.variantGroupName || '').trim() || 'Variants';
+
         request
-            .then(() => {
+            .then(async (savedProduct) => {
+                if (wasCreate && variantsToSave.length && savedProduct?.id) {
+                    try {
+                        await this.saveVariants(savedProduct.id, variantGroup, variantsToSave);
+                    } catch (variantError: any) {
+                        this.messageService.add({
+                            severity: 'warn',
+                            summary: 'Product saved',
+                            detail:
+                                variantError?.message ||
+                                'Product was created but variants could not be saved. Use Modifiers & Add-ons to add them.',
+                        });
+                        this.saved.emit();
+                        if (createAnother) {
+                            this.resetForNextCreate();
+                        } else {
+                            this.onHide();
+                        }
+                        return;
+                    }
+                }
+
                 this.messageService.add({
                     ...sweetToast(
                         'product',
@@ -355,6 +397,75 @@ export class ProductFormDialogComponent implements OnChanges {
             });
     }
 
+    addVariant(name = ''): void {
+        this.variants.push({
+            name,
+            extraPrice: null,
+            includedInBasePrice: !name,
+        });
+    }
+
+    addSizeChip(size: string): void {
+        const exists = this.variants.some(
+            (v) => (v.name || '').trim().toLowerCase() === size.toLowerCase()
+        );
+        if (exists) {
+            return;
+        }
+        this.variants.push({
+            name: size,
+            extraPrice: null,
+            includedInBasePrice: this.variants.length === 0,
+        });
+    }
+
+    removeVariant(index: number): void {
+        this.variants.splice(index, 1);
+    }
+
+    onVariantIncludedChange(variant: ProductVariantDraft, included: boolean): void {
+        variant.includedInBasePrice = included;
+        if (included) {
+            variant.extraPrice = null;
+        }
+    }
+
+    private getNamedVariants(): ProductVariantDraft[] {
+        return (this.variants || []).filter((v) => (v.name || '').trim().length > 0);
+    }
+
+    private async saveVariants(
+        productId: number,
+        groupName: string,
+        drafts: ProductVariantDraft[]
+    ): Promise<void> {
+        const sale = Number(this.product.price);
+        const salePrice = Number.isFinite(sale) && sale > 0 ? sale : 0;
+        const options = drafts.map((v) => {
+            const included = !!v.includedInBasePrice;
+            const extra = Number(v.extraPrice);
+            return {
+                name: v.name.trim(),
+                price: included
+                    ? salePrice
+                    : Number.isFinite(extra)
+                      ? Math.max(0, extra)
+                      : 0,
+                isIncludedInBasePrice: included,
+                isDefault: included,
+            };
+        });
+
+        await this.productModifierService.createGroup({
+            productId,
+            name: groupName,
+            minSelection: 0,
+            maxSelection: 1,
+            isRequired: false,
+            options,
+        });
+    }
+
     /** Keep category/brand/unit/etc.; clear image, name, and selling price for the next product. */
     private resetForNextCreate(): void {
         this.product = {
@@ -368,6 +479,8 @@ export class ProductFormDialogComponent implements OnChanges {
             imageBase64: undefined,
         };
         this.imagePreview = '';
+        this.variantGroupName = 'Size';
+        this.variants = [];
     }
 
     private getValidationMessage(): string | null {
@@ -427,6 +540,8 @@ export class ProductFormDialogComponent implements OnChanges {
     private resetForm(): void {
         this.product = this.emptyProduct();
         this.specItems = [];
+        this.variantGroupName = 'Size';
+        this.variants = [];
         this.selectedBranchIds = [];
         this.imagePreview = '';
         this.saving = false;
