@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Abp.Application.Services;
@@ -12,6 +16,7 @@ using Abp.Extensions;
 using Abp.Linq.Extensions;
 using Abp.UI;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using SmartPos.Authorization;
 using SmartPos.Branches;
 using SmartPos.Caching;
@@ -35,6 +40,8 @@ namespace SmartPos.Products
         private readonly IRepository<SmartPos.Units.Unit> _unitRepository;
         private readonly IPermissionChecker _permissionChecker;
         private readonly ISmartPosReadCacheInvalidator _readCacheInvalidator;
+        private readonly IConfiguration _configuration;
+        private readonly IHttpClientFactory _httpClientFactory;
         private int? _effectiveBranchIdForQuery;
         private static int _sharedAssignmentRepairDone;
 
@@ -48,7 +55,9 @@ namespace SmartPos.Products
             IRepository<SmartPos.Brands.Brand> brandRepository,
             IRepository<SmartPos.Units.Unit> unitRepository,
             IPermissionChecker permissionChecker,
-            ISmartPosReadCacheInvalidator readCacheInvalidator)
+            ISmartPosReadCacheInvalidator readCacheInvalidator,
+            IConfiguration configuration,
+            IHttpClientFactory httpClientFactory)
             : base(repository)
         {
             _branchAccessChecker = branchAccessChecker;
@@ -60,6 +69,8 @@ namespace SmartPos.Products
             _unitRepository = unitRepository;
             _permissionChecker = permissionChecker;
             _readCacheInvalidator = readCacheInvalidator;
+            _configuration = configuration;
+            _httpClientFactory = httpClientFactory;
             CreatePermissionName = PermissionNames.Pages_Products_Create;
             UpdatePermissionName = PermissionNames.Pages_Products_Edit;
             DeletePermissionName = PermissionNames.Pages_Products_Delete;
@@ -1022,6 +1033,179 @@ namespace SmartPos.Products
             }
 
             return result;
+        }
+
+        [AbpAuthorize(PermissionNames.Pages_Products)]
+        public async Task<GenerateProductDescriptionResultDto> GenerateDescriptionAsync(
+            GenerateProductDescriptionInput input)
+        {
+            var name = (input?.Name ?? string.Empty).Trim();
+            if (name.IsNullOrWhiteSpace())
+            {
+                throw new UserFriendlyException("Enter a product name first.");
+            }
+
+            var categoryName = (input?.CategoryName ?? string.Empty).Trim();
+            var isRestaurant = input?.IsRestaurant == true;
+            var price = input?.Price;
+
+            var apiKey = (_configuration["Ai:OpenAiApiKey"] ?? string.Empty).Trim();
+            if (!apiKey.IsNullOrWhiteSpace())
+            {
+                try
+                {
+                    var aiText = await GenerateWithOpenAiAsync(apiKey, name, categoryName, isRestaurant, price);
+                    if (!aiText.IsNullOrWhiteSpace())
+                    {
+                        return new GenerateProductDescriptionResultDto
+                        {
+                            Description = TruncateDescription(aiText),
+                        };
+                    }
+                }
+                catch
+                {
+                    // Fall through to local generator when OpenAI is unavailable.
+                }
+            }
+
+            return new GenerateProductDescriptionResultDto
+            {
+                Description = BuildLocalDescription(name, categoryName, isRestaurant, price),
+            };
+        }
+
+        private async Task<string> GenerateWithOpenAiAsync(
+            string apiKey,
+            string name,
+            string categoryName,
+            bool isRestaurant,
+            decimal? price)
+        {
+            var model = (_configuration["Ai:OpenAiModel"] ?? "gpt-4o-mini").Trim();
+            if (model.IsNullOrWhiteSpace())
+            {
+                model = "gpt-4o-mini";
+            }
+
+            var context = isRestaurant
+                ? "restaurant menu item for an online food ordering storefront"
+                : "retail product for an online store catalog";
+            var categoryPart = categoryName.IsNullOrWhiteSpace()
+                ? string.Empty
+                : $" Category: {categoryName}.";
+            var pricePart = price.HasValue && price.Value > 0
+                ? $" Sale price: {price.Value:0.##}."
+                : string.Empty;
+
+            var prompt =
+                $"Write a short, appetizing product description (1-2 sentences, max 220 characters) for this {context}. " +
+                $"Product name: {name}.{categoryPart}{pricePart} " +
+                "No hashtags, no emojis, no quotes, no markdown.";
+
+            var payload = new
+            {
+                model,
+                temperature = 0.7,
+                max_tokens = 120,
+                messages = new object[]
+                {
+                    new
+                    {
+                        role = "system",
+                        content = "You write concise product descriptions for POS and online menus.",
+                    },
+                    new { role = "user", content = prompt },
+                },
+            };
+
+            var client = _httpClientFactory.CreateClient();
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                "https://api.openai.com/v1/chat/completions");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(payload),
+                Encoding.UTF8,
+                "application/json");
+
+            using var response = await client.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new UserFriendlyException("AI provider request failed.");
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            var content = doc.RootElement
+                .GetProperty("choices")[0]
+                .GetProperty("message")
+                .GetProperty("content")
+                .GetString();
+
+            return (content ?? string.Empty).Trim().Trim('"');
+        }
+
+        private static string BuildLocalDescription(
+            string name,
+            string categoryName,
+            bool isRestaurant,
+            decimal? price)
+        {
+            var category = categoryName.IsNullOrWhiteSpace() ? null : categoryName.Trim();
+            var priceText = price.HasValue && price.Value > 0
+                ? $" Available from {price.Value:0.##}."
+                : string.Empty;
+
+            if (isRestaurant)
+            {
+                var openings = new[]
+                {
+                    $"Enjoy our signature {name}",
+                    $"Savor {name}",
+                    $"Freshly prepared {name}",
+                    $"A customer favorite: {name}",
+                };
+                var endings = new[]
+                {
+                    "made with quality ingredients and served hot.",
+                    "crafted for rich flavor in every bite.",
+                    "perfect for dine-in, takeaway, or delivery.",
+                    "prepared fresh to order for maximum taste.",
+                };
+                var idx = Math.Abs(name.GetHashCode()) % openings.Length;
+                var categoryBit = category == null ? string.Empty : $" from our {category} menu";
+                return TruncateDescription($"{openings[idx]}{categoryBit}, {endings[idx]}{priceText}");
+            }
+
+            var productOpenings = new[]
+            {
+                $"{name} — quality you can trust",
+                $"Discover {name}",
+                $"Shop {name}",
+                $"{name} for everyday value",
+            };
+            var productEndings = new[]
+            {
+                "selected for reliability and clear value.",
+                "ready for your store shelf and online catalog.",
+                "a practical pick for customers shopping online.",
+                "backed by dependable quality and fair pricing.",
+            };
+            var pIdx = Math.Abs(name.GetHashCode()) % productOpenings.Length;
+            var catBit = category == null ? string.Empty : $" in {category}";
+            return TruncateDescription($"{productOpenings[pIdx]}{catBit}. {productEndings[pIdx]}{priceText}");
+        }
+
+        private static string TruncateDescription(string text)
+        {
+            var cleaned = (text ?? string.Empty).Trim();
+            if (cleaned.Length <= 1024)
+            {
+                return cleaned;
+            }
+
+            return cleaned.Substring(0, 1021).TrimEnd() + "...";
         }
     }
 }

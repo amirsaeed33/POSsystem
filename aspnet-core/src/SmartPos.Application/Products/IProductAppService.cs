@@ -11,6 +11,8 @@ namespace SmartPos.Products
         Task<ProductImportResultDto> ImportProductsAsync(List<ImportProductRowDto> inputs);
 
         Task SetVisibleOnlineAsync(SetProductVisibleOnlineInput input);
+
+        Task<GenerateProductDescriptionResultDto> GenerateDescriptionAsync(GenerateProductDescriptionInput input);
     }
 
     public class SetProductVisibleOnlineInput : EntityDto

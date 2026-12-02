@@ -31,66 +31,109 @@
             ></button>
         </div>
 
-        <!-- Product image — online store uses a square 1:1 crop -->
-        <div class="product-image-uploader flex flex-column align-items-center gap-2 mb-2">
-            <div
-                class="product-avatar-container"
-                (click)="fileInput.click()"
-                pTooltip="Click to upload product image"
-                tooltipPosition="bottom"
-            >
-                <img
-                    *ngIf="imagePreview; else noImageTpl"
-                    [src]="imagePreview"
-                    alt="Product Image"
-                    class="product-avatar-img"
-                />
-                <ng-template #noImageTpl>
-                    <div class="product-avatar-empty">
+        <!-- Image left + name / description on the same row -->
+        <div class="product-hero-row">
+            <div class="product-image-uploader">
+                <div
+                    class="product-avatar-container"
+                    (click)="fileInput.click()"
+                    pTooltip="Click to upload product image"
+                    tooltipPosition="bottom"
+                >
+                    <img
+                        *ngIf="imagePreview; else noImageTpl"
+                        [src]="imagePreview"
+                        alt="Product Image"
+                        class="product-avatar-img"
+                    />
+                    <ng-template #noImageTpl>
+                        <div class="product-avatar-empty">
+                            <i class="pi pi-camera"></i>
+                            <span>Upload</span>
+                        </div>
+                    </ng-template>
+
+                    <div class="product-avatar-overlay" *ngIf="imagePreview">
                         <i class="pi pi-camera"></i>
-                        <span>Upload</span>
+                        <span>Change</span>
                     </div>
-                </ng-template>
-
-                <div class="product-avatar-overlay" *ngIf="imagePreview">
-                    <i class="pi pi-camera"></i>
-                    <span>Change</span>
+                    <input
+                        #fileInput
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        (change)="onFileSelected($event)"
+                        style="display: none;"
+                        [disabled]="saving"
+                    />
                 </div>
-                <input
-                    #fileInput
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    (change)="onFileSelected($event)"
-                    style="display: none;"
+                <small class="product-image-size-hint">800×800 px</small>
+            </div>
+
+            <div class="product-hero-fields">
+                <div class="field flex flex-column gap-2 mb-0">
+                    <label for="productName" class="font-medium">Name <span class="p-error">*</span></label>
+                    <input id="productName" type="text" pInputText class="w-full" maxlength="256"
+                        [(ngModel)]="product.name" [disabled]="saving" />
+                </div>
+
+                <div class="field flex flex-column gap-2 mb-0" *ngIf="!isRestaurant && productId">
+                    <label for="productLocation" class="font-medium">Location</label>
+                    <input id="productLocation" type="text" pInputText class="w-full" maxlength="256"
+                        [(ngModel)]="product.location" [disabled]="saving" />
+                </div>
+
+                <div class="field flex flex-column gap-2 mb-0 flex-1">
+                    <div class="flex align-items-center justify-content-between gap-2">
+                        <label for="productDescription" class="font-medium mb-0">Description</label>
+                        <button
+                            pButton
+                            pRipple
+                            type="button"
+                            icon="pi pi-bolt"
+                            class="p-button-rounded p-button-text p-button-sm ai-generate-btn"
+                            [loading]="generatingDescription"
+                            [disabled]="saving || generatingDescription || !(product.name || '').trim()"
+                            (click)="generateDescription()"
+                            pTooltip="Generate AI description from product name"
+                            tooltipPosition="left"
+                            aria-label="Generate AI description"
+                        ></button>
+                    </div>
+                    <textarea id="productDescription" pInputTextarea rows="3" class="w-full product-hero-description" maxlength="1024"
+                        [(ngModel)]="product.description" [disabled]="saving || generatingDescription"
+                        placeholder="Optional — product details shown on menu / store"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="formgrid grid" *ngIf="isRestaurant && !isGroceryInventory">
+            <div class="field col-12 md:col-6 flex flex-column gap-2 mb-0">
+                <label for="productCardTag" class="font-medium">Online menu badge</label>
+                <p-dropdown
+                    inputId="productCardTag"
+                    [options]="cardTagOptions"
+                    [(ngModel)]="product.cardTag"
+                    placeholder="None (no badge)"
+                    [showClear]="true"
+                    [editable]="true"
+                    [filter]="true"
+                    appendTo="body"
+                    styleClass="w-full"
                     [disabled]="saving"
-                />
+                ></p-dropdown>
             </div>
-            <small class="product-image-size-hint">Best for online: 800×800 px (square)</small>
-        </div>
-
-        <div class="formgrid grid">
-            <div class="field flex flex-column gap-2 mb-0" [ngClass]="!isRestaurant && productId ? 'col-12 md:col-6' : 'col-12'">
-                <label for="productName" class="font-medium">Name <span class="p-error">*</span></label>
-                <input id="productName" type="text" pInputText class="w-full" maxlength="256"
-                    [(ngModel)]="product.name" [disabled]="saving" />
-            </div>
-            <div class="field col-12 md:col-6 flex flex-column gap-2 mb-0" *ngIf="!isRestaurant && productId">
-                <label for="productLocation" class="font-medium">Location</label>
-                <input id="productLocation" type="text" pInputText class="w-full" maxlength="256"
-                    [(ngModel)]="product.location" [disabled]="saving" />
+            <div class="field col-12 md:col-6 flex flex-column gap-2 mb-0">
+                <label for="productPriceRestaurant" class="font-medium">Selling Price <span class="p-error">*</span></label>
+                <p-inputNumber inputId="productPriceRestaurant" [(ngModel)]="product.price" mode="decimal"
+                    [minFractionDigits]="2" [min]="0" styleClass="w-full" inputStyleClass="w-full"
+                    [disabled]="saving"></p-inputNumber>
             </div>
         </div>
 
-        <div class="flex flex-column gap-2" *ngIf="productId">
-            <label for="productDescription" class="font-medium">Description</label>
-            <textarea id="productDescription" pInputTextarea rows="2" class="w-full" maxlength="1024"
-                [(ngModel)]="product.description" [disabled]="saving"></textarea>
-        </div>
-
-        <div class="flex flex-column gap-2">
-            <label for="productCardTag" class="font-medium">Online menu badge</label>
+        <div class="flex flex-column gap-2" *ngIf="!(isRestaurant && !isGroceryInventory)">
+            <label for="productCardTagNonRest" class="font-medium">Online menu badge</label>
             <p-dropdown
-                inputId="productCardTag"
+                inputId="productCardTagNonRest"
                 [options]="cardTagOptions"
                 [(ngModel)]="product.cardTag"
                 placeholder="None (no badge)"
@@ -101,7 +144,6 @@
                 styleClass="w-full"
                 [disabled]="saving"
             ></p-dropdown>
-            <small class="text-500">Shown on the online store product card. Pick a preset or type a custom label.</small>
         </div>
 
         <div class="flex flex-column gap-2" *ngIf="!isRestaurant">
@@ -129,24 +171,6 @@
                 <p-inputNumber inputId="productPrice" [(ngModel)]="product.price" mode="decimal"
                     [minFractionDigits]="2" [min]="0" styleClass="w-full" inputStyleClass="w-full"
                     [disabled]="saving"></p-inputNumber>
-            </div>
-        </div>
-
-
-
-        <div class="formgrid grid" *ngIf="isRestaurant && !isGroceryInventory">
-            <div class="field col-12 md:col-6 flex flex-column gap-2">
-                <label for="productPriceRestaurant" class="font-medium">Selling Price <span class="p-error">*</span></label>
-                <p-inputNumber inputId="productPriceRestaurant" [(ngModel)]="product.price" mode="decimal"
-                    [minFractionDigits]="2" [min]="0" styleClass="w-full" inputStyleClass="w-full"
-                    [disabled]="saving"></p-inputNumber>
-            </div>
-            <div class="field col-12 md:col-6 flex flex-column gap-2">
-                <label for="productPlateCost" class="font-medium">Estimated Plate Cost</label>
-                <p-inputNumber inputId="productPlateCost" [(ngModel)]="product.costPrice" mode="decimal"
-                    [minFractionDigits]="2" [min]="0" styleClass="w-full" inputStyleClass="w-full"
-                    [disabled]="saving"></p-inputNumber>
-                <small class="text-500">Ingredient cost for this dish (used by Profit Report).</small>
             </div>
         </div>
 
@@ -186,120 +210,118 @@
         </div>
 
         <!-- Variants (restaurant create) — saved as a Size / options modifier group -->
-        <div
-            class="surface-card p-3 border-round border-1 surface-border flex flex-column gap-2"
-            *ngIf="showVariantsSection"
-        >
-            <div class="flex align-items-center justify-content-between flex-wrap gap-2">
-                <div class="flex align-items-center gap-2">
-                    <i class="pi pi-tags text-primary font-bold"></i>
-                    <span class="font-semibold text-900">Variants</span>
-                    <span class="text-xs text-500">(optional — sizes / options)</span>
+        <div class="variants-panel" *ngIf="showVariantsSection">
+            <div class="variants-panel__head">
+                <div class="variants-panel__title">
+                    <i class="pi pi-tags"></i>
+                    <div>
+                        <div class="variants-panel__heading">Sizes &amp; options</div>
+                        <div class="variants-panel__sub">Optional. Tap a size to add it for customers.</div>
+                    </div>
                 </div>
-                <button
-                    pButton
-                    type="button"
-                    icon="pi pi-plus"
-                    label="Add variant"
-                    class="p-button-outlined p-button-primary py-1 px-2 text-xs"
-                    (click)="addVariant()"
-                    [disabled]="saving"
-                ></button>
-            </div>
-            <small class="text-500">
-                Sizes or options customers pick (e.g. Small, Large). Extra price is added on top of sale price unless marked Included.
-            </small>
-
-            <div class="flex flex-column gap-2">
-                <label for="variantGroupName" class="font-medium text-sm">Variant group name</label>
-                <input
-                    id="variantGroupName"
-                    type="text"
-                    pInputText
-                    class="w-full"
-                    maxlength="64"
-                    [(ngModel)]="variantGroupName"
-                    placeholder="Size"
-                    [disabled]="saving"
-                />
+                <div class="variants-panel__group">
+                    <label for="variantGroupName">Group</label>
+                    <input
+                        id="variantGroupName"
+                        type="text"
+                        pInputText
+                        maxlength="64"
+                        [(ngModel)]="variantGroupName"
+                        placeholder="Size"
+                        [disabled]="saving"
+                    />
+                </div>
             </div>
 
-            <div class="flex align-items-center gap-1 flex-wrap" *ngIf="isRestaurant">
-                <span class="text-xs text-500 mr-1">Quick add:</span>
+            <div class="variants-chips">
                 <button
                     *ngFor="let size of sizeQuickOptions"
-                    pButton
                     type="button"
-                    [label]="size"
-                    class="p-button-outlined p-button-secondary py-1 px-2 text-xs"
-                    (click)="addSizeChip(size)"
+                    class="variants-chip"
+                    [class.variants-chip--active]="isSizeSelected(size)"
+                    (click)="toggleSizeChip(size)"
                     [disabled]="saving"
-                ></button>
-            </div>
-
-            <div
-                *ngIf="variants.length === 0"
-                class="text-xs text-500 py-3 text-center surface-50 border-round"
-            >
-                No variants yet. Use Quick add or Add variant.
-            </div>
-
-            <div *ngIf="variants.length > 0" class="flex flex-column gap-2 mt-1 max-h-16rem overflow-y-auto pr-1">
-                <div
-                    *ngFor="let variant of variants; let i = index"
-                    class="p-2 border-1 surface-border border-round surface-50 flex flex-column gap-2"
                 >
-                    <div class="flex align-items-center justify-content-between gap-2">
-                        <span class="text-sm font-semibold text-700">Variant {{ i + 1 }}</span>
+                    <i class="pi" [ngClass]="isSizeSelected(size) ? 'pi-check' : 'pi-plus'"></i>
+                    {{ size }}
+                </button>
+                <button
+                    type="button"
+                    class="variants-chip variants-chip--custom"
+                    (click)="addVariant()"
+                    [disabled]="saving"
+                >
+                    <i class="pi pi-plus"></i>
+                    Custom
+                </button>
+            </div>
+
+            <div *ngIf="variants.length === 0" class="variants-empty">
+                No sizes yet — tap Small / Medium / Large, or add a custom option.
+            </div>
+
+            <div *ngIf="variants.length > 0" class="variants-list">
+                <div *ngFor="let variant of variants; let i = index" class="variant-row">
+                    <div class="variant-row__name">
+                        <span class="variant-row__index">{{ i + 1 }}</span>
+                        <input
+                            type="text"
+                            pInputText
+                            [(ngModel)]="variant.name"
+                            placeholder="Option name"
+                            maxlength="128"
+                            [disabled]="saving"
+                        />
+                    </div>
+
+                    <div class="variant-row__pricing">
+                        <div class="variant-price-toggle" role="group" aria-label="Pricing">
+                            <button
+                                type="button"
+                                class="variant-price-toggle__btn"
+                                [class.is-active]="variant.includedInBasePrice"
+                                (click)="onVariantIncludedChange(variant, true)"
+                                [disabled]="saving"
+                            >
+                                Sale price
+                            </button>
+                            <button
+                                type="button"
+                                class="variant-price-toggle__btn"
+                                [class.is-active]="!variant.includedInBasePrice"
+                                (click)="onVariantIncludedChange(variant, false)"
+                                [disabled]="saving"
+                            >
+                                + Extra
+                            </button>
+                        </div>
+
+                        <p-inputNumber
+                            *ngIf="!variant.includedInBasePrice"
+                            [(ngModel)]="variant.extraPrice"
+                            mode="decimal"
+                            [minFractionDigits]="0"
+                            [maxFractionDigits]="2"
+                            [min]="0"
+                            placeholder="0"
+                            styleClass="variant-extra-input"
+                            inputStyleClass="w-full"
+                            [disabled]="saving"
+                        ></p-inputNumber>
+                    </div>
+
+                    <div class="variant-row__meta">
+                        <span class="variant-row__hint">{{ getVariantPriceHint(variant) }}</span>
                         <button
                             pButton
                             type="button"
                             icon="pi pi-trash"
-                            class="p-button-text p-button-danger p-button-sm"
+                            class="p-button-text p-button-danger p-button-rounded p-button-sm"
                             (click)="removeVariant(i)"
                             [disabled]="saving"
-                            pTooltip="Remove variant"
+                            pTooltip="Remove"
+                            tooltipPosition="left"
                         ></button>
-                    </div>
-                    <div class="formgrid grid">
-                        <div class="field col-12 md:col-5 mb-0 flex flex-column gap-1">
-                            <label class="text-xs font-medium">Name</label>
-                            <input
-                                type="text"
-                                pInputText
-                                class="w-full p-inputtext-sm"
-                                [(ngModel)]="variant.name"
-                                placeholder="e.g. Large"
-                                maxlength="128"
-                                [disabled]="saving"
-                            />
-                        </div>
-                        <div class="field col-12 md:col-4 mb-0 flex flex-column gap-1">
-                            <label class="text-xs font-medium">Extra price</label>
-                            <p-inputNumber
-                                [(ngModel)]="variant.extraPrice"
-                                mode="decimal"
-                                [minFractionDigits]="0"
-                                [maxFractionDigits]="2"
-                                [min]="0"
-                                placeholder="0 = Free"
-                                styleClass="w-full"
-                                inputStyleClass="w-full p-inputtext-sm"
-                                [disabled]="saving || variant.includedInBasePrice"
-                            ></p-inputNumber>
-                        </div>
-                        <div class="field col-12 md:col-3 mb-0 flex flex-column gap-1 justify-content-end">
-                            <div class="flex align-items-center gap-2 mt-3">
-                                <p-checkbox
-                                    [binary]="true"
-                                    [ngModel]="variant.includedInBasePrice"
-                                    (ngModelChange)="onVariantIncludedChange(variant, $event)"
-                                    [disabled]="saving"
-                                    inputId="variantIncluded{{ i }}"
-                                ></p-checkbox>
-                                <label [for]="'variantIncluded' + i" class="text-sm cursor-pointer">Included</label>
-                            </div>
-                        </div>
                     </div>
                 </div>
             </div>

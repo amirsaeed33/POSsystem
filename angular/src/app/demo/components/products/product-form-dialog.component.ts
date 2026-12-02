@@ -67,6 +67,7 @@ export class ProductFormDialogComponent implements OnChanges {
     imagePreview = '';
     saving = false;
     loading = false;
+    generatingDescription = false;
     canManageBranches = false;
 
     /** Plain strings — editable p-dropdown + optionValue fails to show the selected label. */
@@ -191,6 +192,57 @@ export class ProductFormDialogComponent implements OnChanges {
             this.product.imageBase64 = result;
         };
         reader.readAsDataURL(file);
+    }
+
+    generateDescription(): void {
+        const name = (this.product.name || '').trim();
+        if (!name || this.generatingDescription) {
+            if (!name) {
+                this.messageService.add({
+                    severity: 'warn',
+                    summary: 'Name required',
+                    detail: 'Enter a product name before generating a description.',
+                });
+            }
+            return;
+        }
+
+        const category = (this.categories || []).find((c) => c.id === this.product.categoryId);
+        this.generatingDescription = true;
+        this.productService
+            .generateDescription({
+                name,
+                categoryName: category?.name,
+                isRestaurant: this.isRestaurant,
+                price: this.product.price,
+            })
+            .then((description) => {
+                if (description) {
+                    this.product.description = description;
+                    this.messageService.add({
+                        severity: 'success',
+                        summary: 'Description ready',
+                        detail: 'AI description filled in. You can edit it before saving.',
+                        life: 2200,
+                    });
+                } else {
+                    this.messageService.add({
+                        severity: 'warn',
+                        summary: 'No description',
+                        detail: 'AI returned an empty description. Try again.',
+                    });
+                }
+            })
+            .catch((error) => {
+                this.messageService.add({
+                    severity: 'error',
+                    summary: 'Error',
+                    detail: error?.message || 'Failed to generate description',
+                });
+            })
+            .finally(() => {
+                this.generatingDescription = false;
+            });
     }
 
     onCategoryChange(catId?: number): void {
@@ -401,15 +453,22 @@ export class ProductFormDialogComponent implements OnChanges {
         this.variants.push({
             name,
             extraPrice: null,
-            includedInBasePrice: !name,
+            includedInBasePrice: this.variants.length === 0,
         });
     }
 
-    addSizeChip(size: string): void {
-        const exists = this.variants.some(
-            (v) => (v.name || '').trim().toLowerCase() === size.toLowerCase()
+    isSizeSelected(size: string): boolean {
+        const key = (size || '').trim().toLowerCase();
+        return this.variants.some((v) => (v.name || '').trim().toLowerCase() === key);
+    }
+
+    toggleSizeChip(size: string): void {
+        const key = (size || '').trim().toLowerCase();
+        const index = this.variants.findIndex(
+            (v) => (v.name || '').trim().toLowerCase() === key
         );
-        if (exists) {
+        if (index >= 0) {
+            this.variants.splice(index, 1);
             return;
         }
         this.variants.push({
@@ -427,7 +486,24 @@ export class ProductFormDialogComponent implements OnChanges {
         variant.includedInBasePrice = included;
         if (included) {
             variant.extraPrice = null;
+        } else if (variant.extraPrice == null) {
+            variant.extraPrice = 0;
         }
+    }
+
+    getVariantPriceHint(variant: ProductVariantDraft): string {
+        if (variant.includedInBasePrice) {
+            const sale = Number(this.product.price);
+            if (Number.isFinite(sale) && sale > 0) {
+                return `Uses sale price (${sale.toFixed(0)})`;
+            }
+            return 'Uses sale price';
+        }
+        const extra = Number(variant.extraPrice);
+        if (!Number.isFinite(extra) || extra <= 0) {
+            return 'Free add-on';
+        }
+        return `+ ${extra.toFixed(0)} on sale price`;
     }
 
     private getNamedVariants(): ProductVariantDraft[] {

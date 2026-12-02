@@ -45,6 +45,7 @@ namespace SmartPos.Web.Host.Startup
             // Same-origin proxy can attach .AspNetCore.Antiforgery cookies (e.g. after Swagger),
             // which then rejects PUT/POST with an empty 400 when X-XSRF-TOKEN is missing.
             services.AddControllersWithViews();
+            services.AddHttpClient();
 
             IdentityRegistrar.Register(services);
             AuthConfigurer.Configure(services, _appConfiguration);

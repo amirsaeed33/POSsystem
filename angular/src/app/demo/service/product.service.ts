@@ -122,6 +122,24 @@ export class ProductService {
         return this.mapProduct(this.unwrap(res, 'Failed to load product'));
     }
 
+    async generateDescription(input: {
+        name: string;
+        categoryName?: string;
+        isRestaurant?: boolean;
+        price?: number | null;
+    }): Promise<string> {
+        const res: any = await firstValueFrom(
+            this.http.post<any>(`${this.apiUrl}/GenerateDescription`, {
+                name: input.name,
+                categoryName: input.categoryName || undefined,
+                isRestaurant: !!input.isRestaurant,
+                price: input.price != null && Number(input.price) > 0 ? Number(input.price) : undefined,
+            })
+        );
+        const result = this.unwrap(res, 'Failed to generate description');
+        return (result?.description || result?.Description || '').toString().trim();
+    }
+
     async create(input: CreateProductDto): Promise<ProductDto> {
         try {
             const res: any = await firstValueFrom(

@@ -87,6 +87,10 @@ $prodSettings = @{
     FromDisplayName = "Al Jannat"
   }
   Swagger = @{ ShowSummaries = $false }
+  Ai = @{
+    OpenAiApiKey = ""
+    OpenAiModel = "gpt-4o-mini"
+  }
 }
 if (Test-Path $backupSettings) {
     $prev = Get-Content $backupSettings -Raw | ConvertFrom-Json
@@ -104,6 +108,10 @@ if (Test-Path $backupSettings) {
         }
         if ($null -ne $prev.Email.SmtpPort) { $prodSettings.Email.SmtpPort = [int]$prev.Email.SmtpPort }
         if ($null -ne $prev.Email.EnableSsl) { $prodSettings.Email.EnableSsl = [bool]$prev.Email.EnableSsl }
+    }
+    if ($prev.Ai) {
+        if ($prev.Ai.OpenAiApiKey) { $prodSettings.Ai.OpenAiApiKey = [string]$prev.Ai.OpenAiApiKey }
+        if ($prev.Ai.OpenAiModel) { $prodSettings.Ai.OpenAiModel = [string]$prev.Ai.OpenAiModel }
     }
 }
 $prodSettings | ConvertTo-Json -Depth 20 | Set-Content $appsettingsPath -Encoding UTF8
