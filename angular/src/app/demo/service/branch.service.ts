@@ -142,6 +142,7 @@ export class BranchService {
             id: number;
             imagePath?: string | null;
             statusId?: number;
+            activateWithoutEmail?: boolean;
         }
     ): Promise<BranchDto> {
         const res: any = await firstValueFrom(
@@ -150,6 +151,7 @@ export class BranchService {
                 name: input.name,
                 code: input.code,
                 statusId: input.statusId,
+                activateWithoutEmail: !!input.activateWithoutEmail,
                 isActive: input.isActive,
                 imagePath: input.imagePath,
                 imageBase64: input.imageBase64,
@@ -227,6 +229,28 @@ export class BranchService {
                 error?.error?.message ||
                 error?.message ||
                 'Failed to send branch activation email';
+            throw new Error(message);
+        }
+    }
+
+    /** Host admin: approve + activate immediately (no activation email). */
+    async activateWithoutEmail(id: number): Promise<BranchDto> {
+        try {
+            const res: any = await firstValueFrom(
+                this.http.post<any>(
+                    `${this.apiUrl}/ActivateBranchWithoutEmail`,
+                    { id }
+                )
+            );
+            return this.map(
+                this.unwrap(res, 'Failed to activate branch without email')
+            );
+        } catch (error: any) {
+            const message =
+                error?.error?.error?.message ||
+                error?.error?.message ||
+                error?.message ||
+                'Failed to activate branch without email';
             throw new Error(message);
         }
     }

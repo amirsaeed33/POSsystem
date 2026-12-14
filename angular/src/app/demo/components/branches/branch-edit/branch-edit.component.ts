@@ -62,6 +62,8 @@ export class BranchEditComponent implements OnInit {
     saving = false;
     loading = false;
     locating = false;
+    /** Host admin: skip activation email when selecting Approved. */
+    activateWithoutEmail = false;
     private originalStatusId = 0;
 
     constructor(
@@ -77,6 +79,22 @@ export class BranchEditComponent implements OnInit {
     get canEditStatus(): boolean {
         return this.permissionService.isGranted(
             PermissionNames.BranchesApprove
+        );
+    }
+
+    get isSelectingApproved(): boolean {
+        if (!this.canEditStatus || !this.branch?.statusId) {
+            return false;
+        }
+        if (this.branch.statusId === this.originalStatusId) {
+            return false;
+        }
+        const selected = this.statusOptions.find(
+            (x) => x.id === this.branch.statusId
+        );
+        return (
+            (selected?.name || '').toLowerCase() ===
+            BranchStatuses.Approved.toLowerCase()
         );
     }
 
@@ -239,6 +257,8 @@ export class BranchEditComponent implements OnInit {
             this.branch.statusId !== this.originalStatusId &&
             (selectedStatus?.name || '').toLowerCase() ===
                 BranchStatuses.Approved.toLowerCase();
+        const skipEmail =
+            requestingActivation && this.activateWithoutEmail;
 
         this.branchService
             .update({
@@ -254,12 +274,19 @@ export class BranchEditComponent implements OnInit {
                 statusId: this.canEditStatus
                     ? this.branch.statusId
                     : undefined,
+                activateWithoutEmail: skipEmail,
                 isActive: payload.isActive ?? true,
                 imagePath: imagePath,
             })
             .then((saved) => {
 
-                if (requestingActivation) {
+                if (requestingActivation && skipEmail) {
+                    this.messageService.add({
+                        severity: 'success',
+                        summary: 'Branch activated',
+                        detail: 'Branch is Approved and Active (no email sent).',
+                    });
+                } else if (requestingActivation) {
                     this.messageService.add({
                         severity: 'success',
                         summary: 'Activation email sent',
