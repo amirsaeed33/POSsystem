@@ -734,44 +734,68 @@
         *ngIf="detailModalVisible && selectedProduct"
         (click)="closeProductModal()"
     >
+        <!-- Full-size clear image preview (tap product image to open) -->
+        <div
+            class="fp-image-preview"
+            *ngIf="productImagePreviewVisible && hasProductImage(selectedProduct)"
+            (click)="closeProductImagePreview(); $event.stopPropagation()"
+        >
+            <button type="button" class="fp-image-preview__close" (click)="closeProductImagePreview()" aria-label="Close image">
+                <i class="pi pi-times"></i>
+            </button>
+            <img
+                [src]="getProductImage(selectedProduct, 0)"
+                [alt]="selectedProduct.name"
+                class="fp-image-preview__img"
+                (click)="$event.stopPropagation()"
+            />
+            <p class="fp-image-preview__caption">{{ selectedProduct.name }}</p>
+        </div>
         <div class="fp-modal-sheet" (click)="$event.stopPropagation()">
             <!-- Mobile Grab Handle -->
             <div class="fp-grab-handle block md:hidden"></div>
 
-            <!-- Hero Media Banner -->
+            <!-- Hero Media — full product visible (no dark crop overlay) -->
             <div class="fp-modal-hero" [class.fp-modal-hero--empty]="!hasProductImage(selectedProduct)">
-                <img
+                <button
+                    type="button"
+                    class="hero-img-btn"
                     *ngIf="hasProductImage(selectedProduct)"
-                    [src]="getProductImage(selectedProduct, 0)"
-                    [alt]="selectedProduct.name"
-                    class="hero-img"
-                    (error)="onProductImageError($event, selectedProduct)"
-                />
+                    (click)="openProductImagePreview()"
+                    [attr.aria-label]="'View larger image of ' + selectedProduct.name"
+                >
+                    <img
+                        [src]="getProductImage(selectedProduct, 0)"
+                        [alt]="selectedProduct.name"
+                        class="hero-img"
+                        (error)="onProductImageError($event, selectedProduct)"
+                    />
+                    <span class="hero-zoom-hint" aria-hidden="true">
+                        <i class="pi pi-search-plus"></i>
+                    </span>
+                </button>
                 <div class="hero-name-fallback" *ngIf="!hasProductImage(selectedProduct)" aria-hidden="true">
                     <span class="card-name-initials">{{ getProductNameInitials(selectedProduct) }}</span>
                 </div>
-                <div class="hero-shadow" *ngIf="hasProductImage(selectedProduct)"></div>
 
-                <button type="button" class="hero-close-circle" (click)="closeProductModal()">
+                <button type="button" class="hero-close-circle" (click)="closeProductModal()" aria-label="Close">
                     <i class="pi pi-times"></i>
                 </button>
-
-                <div class="hero-info-pinned">
-                    <div class="hero-tags-row">
-                        <span class="badge-deal">{{ getProductTag(selectedProduct, 0) }}</span>
-                        <span class="text-xs text-300 font-bold ml-2">
-                            <i class="pi pi-star-fill text-yellow-400 mr-1"></i>
-                            {{ getProductRating(selectedProduct) }} (120+ reviews)
-                        </span>
-                    </div>
-                    <div class="hero-main-title">
-                        {{ selectedProduct.name }}
-                    </div>
-                </div>
             </div>
 
             <!-- Scrollable Detail Body -->
             <div class="fp-modal-scroll">
+                <div class="fp-modal-title-block">
+                    <div class="hero-tags-row">
+                        <span class="badge-deal" *ngIf="getProductTag(selectedProduct, 0) as tag">{{ tag }}</span>
+                        <span class="fp-modal-rating">
+                            <i class="pi pi-star-fill"></i>
+                            {{ getProductRating(selectedProduct) }}
+                        </span>
+                    </div>
+                    <h2 class="fp-modal-product-title">{{ selectedProduct.name }}</h2>
+                </div>
+
                 <!-- Meta tags -->
                 <div class="meta-chips-row">
                     <span class="surface-100 text-700 text-xs px-3 py-1 border-round-3xl font-semibold" *ngIf="selectedProduct.categoryName">
