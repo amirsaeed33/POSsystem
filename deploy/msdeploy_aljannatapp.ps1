@@ -38,8 +38,8 @@ if (-not (Test-Path (Join-Path $source "wwwroot\index.html"))) {
 # ComputerName for WMSVC — siteasp requires ?site= on the axd URL
 $computerName = "https://" + $serviceUrl + ":8172/msdeploy.axd?site=" + $site
 
-# Leave uploaded pictures on the server. sync would otherwise delete any file
-# the new package does not contain, and those folders only exist on the server.
+# Skip image folders on the main sync so server-only uploads are not deleted.
+# Afterwards we push local image folders with DoNotDelete so NEW files still upload.
 $imageFolders = @(
     "CompanyImages","ProductImages","UserImages","BranchImages",
     "CustomerImages","OnlineOrderHeroImages","CategoryImages","DeveloperImages"
@@ -53,7 +53,7 @@ foreach ($folder in $imageFolders) {
 
 Write-Host ("==> Deploying to " + $site + " via " + $computerName)
 Write-Host ("Source: " + $source)
-Write-Host "Keeping server image folders: $($imageFolders -join ', ')"
+Write-Host "Keeping server image folders during sync: $($imageFolders -join ', ')"
 
 & $msdeploy `
   -verb:sync `
@@ -67,6 +67,28 @@ Write-Host "Keeping server image folders: $($imageFolders -join ', ')"
 
 if ($LASTEXITCODE -ne 0) {
     throw ("msdeploy failed with exit code " + $LASTEXITCODE)
+}
+
+# Additive image sync: upload new/changed files from the package without deleting
+# anything that only exists on the server (uploads done directly in production).
+Write-Host "==> Syncing image folders (additive / DoNotDelete)..."
+foreach ($folder in $imageFolders) {
+    $imgSource = Join-Path $source ("wwwroot\" + $folder)
+    if (-not (Test-Path $imgSource)) {
+        continue
+    }
+    Write-Host ("  -> " + $folder)
+    & $msdeploy `
+      -verb:sync `
+      ("-source:contentPath=" + $imgSource) `
+      ("-dest:contentPath=" + $site + "\wwwroot\" + $folder + ",ComputerName='" + $computerName + "',UserName='" + $userName + "',Password='" + $password + "',AuthType='Basic'") `
+      -allowUntrusted `
+      -enableRule:DoNotDelete `
+      -retryAttempts:3 `
+      -retryInterval:3000
+    if ($LASTEXITCODE -ne 0) {
+        throw ("msdeploy image sync failed for " + $folder + ": " + $LASTEXITCODE)
+    }
 }
 
 Write-Host "Deploy completed successfully."
