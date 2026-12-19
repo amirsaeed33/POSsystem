@@ -20,6 +20,20 @@ public static class Theme
     public static readonly Color Danger = Color.FromArgb(185, 48, 48);
     public static readonly Color DangerSoft = Color.FromArgb(253, 236, 236);
 
+    public static readonly Color LoginEmerald950 = Color.FromArgb(7, 54, 38);
+    public static readonly Color LoginEmerald900 = Color.FromArgb(10, 77, 54);
+    public static readonly Color LoginEmerald800 = Color.FromArgb(11, 85, 60);
+    public static readonly Color LoginEmerald700 = Color.FromArgb(15, 107, 76);
+    public static readonly Color LoginEmerald600 = Color.FromArgb(18, 128, 91);
+    public static readonly Color LoginSlate900 = Color.FromArgb(15, 23, 42);
+    public static readonly Color LoginSlate700 = Color.FromArgb(51, 65, 85);
+    public static readonly Color LoginSlate600 = Color.FromArgb(71, 85, 105);
+    public static readonly Color LoginSlate500 = Color.FromArgb(100, 116, 139);
+    public static readonly Color LoginSlate400 = Color.FromArgb(148, 163, 184);
+    public static readonly Color LoginSlate200 = Color.FromArgb(226, 232, 240);
+    public static readonly Color LoginSlate100 = Color.FromArgb(241, 245, 249);
+    public static readonly Color LoginRose500 = Color.FromArgb(244, 63, 94);
+
     public static Font TitleFont => new("Segoe UI Semibold", 26f, FontStyle.Bold);
     public static Font HeadingFont => new("Segoe UI Semibold", 20f, FontStyle.Bold);
     public static Font BodyFont => new("Segoe UI", 10.5f, FontStyle.Regular);

@@ -6,6 +6,11 @@ public sealed class ModernButton : Button
 {
     private bool _hover;
     private bool _pressed;
+    private bool _showTrailingArrow;
+    private Color _fillColor = Theme.GreenButton;
+    private Color _hoverColor = Theme.GreenButtonHover;
+    private Color _pressedColor = Theme.GreenButtonPressed;
+    private int _cornerRadius = 12;
 
     public ModernButton()
     {
@@ -20,6 +25,61 @@ public sealed class ModernButton : Button
         Cursor = Cursors.Hand;
         Height = 48;
         TabStop = true;
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowTrailingArrow
+    {
+        get => _showTrailingArrow;
+        set
+        {
+            _showTrailingArrow = value;
+            Invalidate();
+        }
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Color FillColor
+    {
+        get => _fillColor;
+        set
+        {
+            _fillColor = value;
+            Invalidate();
+        }
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Color HoverColor
+    {
+        get => _hoverColor;
+        set
+        {
+            _hoverColor = value;
+            Invalidate();
+        }
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Color PressedColor
+    {
+        get => _pressedColor;
+        set
+        {
+            _pressedColor = value;
+            Invalidate();
+        }
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int CornerRadius
+    {
+        get => _cornerRadius;
+        set
+        {
+            _cornerRadius = Math.Max(4, value);
+            Invalidate();
+        }
     }
 
     protected override void OnMouseEnter(EventArgs e)
@@ -66,22 +126,48 @@ public sealed class ModernButton : Button
         var fillColor = !Enabled
             ? Color.FromArgb(156, 184, 168)
             : _pressed
-                ? Theme.GreenButtonPressed
+                ? _pressedColor
                 : _hover
-                    ? Theme.GreenButtonHover
-                    : Theme.GreenButton;
+                    ? _hoverColor
+                    : _fillColor;
 
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
         using var brush = new SolidBrush(fillColor);
-        GraphicsHelper.FillRoundedRectangle(pevent.Graphics, brush, bounds, 12);
+        GraphicsHelper.FillRoundedRectangle(pevent.Graphics, brush, bounds, _cornerRadius);
 
+        if (!_showTrailingArrow || !Enabled)
+        {
+            TextRenderer.DrawText(
+                pevent.Graphics,
+                Text,
+                Font,
+                ClientRectangle,
+                Theme.White,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            return;
+        }
+
+        var textSize = TextRenderer.MeasureText(Text, Font);
+        var contentWidth = textSize.Width + 22;
+        var textLeft = Math.Max(8, (Width - contentWidth) / 2);
         TextRenderer.DrawText(
             pevent.Graphics,
             Text,
             Font,
-            ClientRectangle,
+            new Rectangle(textLeft, 0, textSize.Width + 4, Height),
             Theme.White,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+        using var arrowPen = new Pen(Theme.White, 1.8f)
+        {
+            StartCap = System.Drawing.Drawing2D.LineCap.Round,
+            EndCap = System.Drawing.Drawing2D.LineCap.Round
+        };
+        var arrowX = textLeft + textSize.Width + 8;
+        var arrowY = Height / 2;
+        pevent.Graphics.DrawLine(arrowPen, arrowX, arrowY, arrowX + 12, arrowY);
+        pevent.Graphics.DrawLine(arrowPen, arrowX + 7, arrowY - 5, arrowX + 12, arrowY);
+        pevent.Graphics.DrawLine(arrowPen, arrowX + 7, arrowY + 5, arrowX + 12, arrowY);
     }
 
     protected override void OnResize(EventArgs e)

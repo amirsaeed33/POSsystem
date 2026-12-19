@@ -32,4 +32,92 @@ public static class GraphicsHelper
         using var path = CreateRoundedRectangle(bounds, radius);
         graphics.DrawPath(pen, path);
     }
+
+    public static void DrawUserIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var head = new Rectangle(bounds.X + bounds.Width / 4, bounds.Y + 1, bounds.Width / 2, bounds.Height / 2 - 1);
+        graphics.DrawEllipse(pen, head);
+        graphics.DrawArc(pen, bounds.X + 2, bounds.Y + bounds.Height / 2, bounds.Width - 4, bounds.Height / 2, 200, 140);
+    }
+
+    public static void DrawLockIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var body = new Rectangle(bounds.X + 2, bounds.Y + bounds.Height / 2 - 1, bounds.Width - 4, bounds.Height / 2 - 1);
+        DrawRoundedRectangle(graphics, pen, body, 3);
+        graphics.DrawArc(pen, bounds.X + 5, bounds.Y + 1, bounds.Width - 10, bounds.Height / 2, 180, 180);
+    }
+
+    public static void DrawEyeIcon(Graphics graphics, Rectangle bounds, Color color, bool hidden)
+    {
+        using var pen = new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        graphics.DrawEllipse(pen, bounds.X + 1, bounds.Y + bounds.Height / 3, bounds.Width - 2, bounds.Height / 3);
+        graphics.DrawEllipse(pen, bounds.X + bounds.Width / 2 - 2, bounds.Y + bounds.Height / 2 - 2, 4, 4);
+        if (hidden)
+        {
+            graphics.DrawLine(pen, bounds.X + 2, bounds.Bottom - 3, bounds.Right - 2, bounds.Y + 3);
+        }
+    }
+
+    public static void DrawBoltIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        var points = new[]
+        {
+            new Point(bounds.X + bounds.Width / 2 + 1, bounds.Y + 2),
+            new Point(bounds.X + 4, bounds.Y + bounds.Height / 2 + 1),
+            new Point(bounds.X + bounds.Width / 2 - 1, bounds.Y + bounds.Height / 2 + 1),
+            new Point(bounds.X + bounds.Width / 2 - 2, bounds.Bottom - 2),
+            new Point(bounds.Right - 4, bounds.Y + bounds.Height / 2 - 1),
+            new Point(bounds.X + bounds.Width / 2 + 1, bounds.Y + bounds.Height / 2 - 1)
+        };
+        graphics.DrawLines(pen, points);
+    }
+
+    public static void DrawShieldIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var path = new GraphicsPath();
+        path.AddLine(bounds.X + bounds.Width / 2, bounds.Y + 2, bounds.Right - 3, bounds.Y + 6);
+        path.AddLine(bounds.Right - 3, bounds.Y + 6, bounds.Right - 3, bounds.Y + bounds.Height / 2);
+        path.AddBezier(
+            bounds.Right - 3,
+            bounds.Y + bounds.Height / 2,
+            bounds.Right - 4,
+            bounds.Bottom - 6,
+            bounds.X + bounds.Width / 2,
+            bounds.Bottom - 2,
+            bounds.X + bounds.Width / 2,
+            bounds.Bottom - 2);
+        path.AddBezier(
+            bounds.X + bounds.Width / 2,
+            bounds.Bottom - 2,
+            bounds.X + 4,
+            bounds.Bottom - 6,
+            bounds.X + 3,
+            bounds.Y + bounds.Height / 2,
+            bounds.X + 3,
+            bounds.Y + bounds.Height / 2);
+        path.AddLine(bounds.X + 3, bounds.Y + bounds.Height / 2, bounds.X + 3, bounds.Y + 6);
+        path.CloseFigure();
+        graphics.DrawPath(pen, path);
+        graphics.DrawLines(pen, new[]
+        {
+            new Point(bounds.X + 6, bounds.Y + bounds.Height / 2),
+            new Point(bounds.X + bounds.Width / 2 - 1, bounds.Y + bounds.Height / 2 + 4),
+            new Point(bounds.Right - 6, bounds.Y + bounds.Height / 2 - 3)
+        });
+    }
+
+    public static void DrawStoreIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        graphics.DrawLine(pen, bounds.X + 2, bounds.Bottom - 3, bounds.Right - 2, bounds.Bottom - 3);
+        graphics.DrawLine(pen, bounds.X + 4, bounds.Bottom - 3, bounds.X + 4, bounds.Y + 8);
+        graphics.DrawLine(pen, bounds.Right - 4, bounds.Bottom - 3, bounds.Right - 4, bounds.Y + 8);
+        graphics.DrawLine(pen, bounds.X + 4, bounds.Y + 8, bounds.X + bounds.Width / 2, bounds.Y + 3);
+        graphics.DrawLine(pen, bounds.Right - 4, bounds.Y + 8, bounds.X + bounds.Width / 2, bounds.Y + 3);
+        graphics.DrawRectangle(pen, bounds.X + bounds.Width / 2 - 3, bounds.Bottom - 10, 6, 7);
+    }
 }

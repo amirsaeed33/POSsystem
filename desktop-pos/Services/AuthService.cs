@@ -11,7 +11,11 @@ public sealed class AuthService
         _apiClient = apiClient;
     }
 
-    public async Task<AuthenticateResult> LoginAsync(string userNameOrEmail, string password, CancellationToken cancellationToken = default)
+    public async Task<AuthenticateResult> LoginAsync(
+        string userNameOrEmail,
+        string password,
+        bool rememberClient = false,
+        CancellationToken cancellationToken = default)
     {
         var result = await _apiClient.PostAsync<AuthenticateResult>(
             "api/TokenAuth/Authenticate",
@@ -19,7 +23,7 @@ public sealed class AuthService
             {
                 UserNameOrEmailAddress = userNameOrEmail.Trim(),
                 Password = password,
-                RememberClient = false
+                RememberClient = rememberClient
             },
             cancellationToken).ConfigureAwait(false);
 
