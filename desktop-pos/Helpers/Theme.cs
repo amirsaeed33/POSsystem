@@ -1,0 +1,29 @@
+namespace desktop_pos.Helpers;
+
+public static class Theme
+{
+    public static readonly Color GreenDeep = Color.FromArgb(8, 72, 48);
+    public static readonly Color GreenMid = Color.FromArgb(16, 122, 74);
+    public static readonly Color GreenBright = Color.FromArgb(34, 168, 104);
+    public static readonly Color GreenSoft = Color.FromArgb(232, 247, 239);
+    public static readonly Color GreenButton = Color.FromArgb(18, 140, 86);
+    public static readonly Color GreenButtonHover = Color.FromArgb(14, 118, 72);
+    public static readonly Color GreenButtonPressed = Color.FromArgb(10, 96, 58);
+
+    public static readonly Color White = Color.White;
+    public static readonly Color Surface = Color.FromArgb(247, 250, 248);
+    public static readonly Color CardBorder = Color.FromArgb(226, 234, 229);
+    public static readonly Color InputBorder = Color.FromArgb(206, 218, 211);
+    public static readonly Color InputFocus = Color.FromArgb(18, 140, 86);
+    public static readonly Color TextPrimary = Color.FromArgb(22, 36, 30);
+    public static readonly Color TextMuted = Color.FromArgb(98, 116, 107);
+    public static readonly Color Danger = Color.FromArgb(185, 48, 48);
+    public static readonly Color DangerSoft = Color.FromArgb(253, 236, 236);
+
+    public static Font TitleFont => new("Segoe UI Semibold", 26f, FontStyle.Bold);
+    public static Font HeadingFont => new("Segoe UI Semibold", 20f, FontStyle.Bold);
+    public static Font BodyFont => new("Segoe UI", 10.5f, FontStyle.Regular);
+    public static Font LabelFont => new("Segoe UI Semibold", 9.5f, FontStyle.Bold);
+    public static Font ButtonFont => new("Segoe UI Semibold", 11.5f, FontStyle.Bold);
+    public static Font BrandFont => new("Segoe UI Semibold", 28f, FontStyle.Bold);
+}
