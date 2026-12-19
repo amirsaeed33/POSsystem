@@ -91,5 +91,6 @@ public static class SessionContext
         TaxPercent = 0;
         DiscountPercent = 0;
         DiscountAmount = 0;
+        PermissionService.Clear();
     }
 }

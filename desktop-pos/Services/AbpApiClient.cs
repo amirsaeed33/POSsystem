@@ -34,10 +34,41 @@ public sealed class AbpApiClient : IDisposable
         return SendAsync<T>(HttpMethod.Get, relativeUrl, null, authenticate: true, cancellationToken);
     }
 
+    public Task<T> PutAuthenticatedAsync<T>(string relativeUrl, object body, CancellationToken cancellationToken = default)
+    {
+        return SendAsync<T>(HttpMethod.Put, relativeUrl, body, authenticate: true, cancellationToken);
+    }
+
+    public Task DeleteAuthenticatedAsync(string relativeUrl, CancellationToken cancellationToken = default)
+    {
+        return SendAsync<object>(HttpMethod.Delete, relativeUrl, null, authenticate: true, cancellationToken, allowNullResult: true);
+    }
+
     public async Task<List<T>> GetListAsync<T>(string relativeUrl, CancellationToken cancellationToken = default)
     {
         var result = await GetAsync<AbpListResult<T>>(relativeUrl, cancellationToken).ConfigureAwait(false);
         return result.Items ?? new List<T>();
+    }
+
+    public async Task<AbpPagedResult<T>> GetPagedAsync<T>(string relativeUrl, CancellationToken cancellationToken = default)
+    {
+        var result = await GetAsync<AbpPagedResult<T>>(relativeUrl, cancellationToken).ConfigureAwait(false);
+        result.Items ??= new List<T>();
+        return result;
+    }
+
+    public async Task<string> GetAuthenticatedPayloadAsync(string relativeUrl, CancellationToken cancellationToken = default)
+    {
+        var payload = await SendPayloadAsync(HttpMethod.Get, relativeUrl, null, authenticate: true, cancellationToken).ConfigureAwait(false);
+        using (payload.Response)
+        {
+            if (!payload.Response.IsSuccessStatusCode)
+            {
+                throw new ApiException($"Request failed ({(int)payload.Response.StatusCode}).");
+            }
+
+            return payload.Body;
+        }
     }
 
     public async Task<byte[]?> GetBytesAsync(string url, CancellationToken cancellationToken = default)
@@ -66,6 +97,18 @@ public sealed class AbpApiClient : IDisposable
     }
 
     private async Task<T> SendAsync<T>(
+        HttpMethod method,
+        string relativeUrl,
+        object? body,
+        bool authenticate,
+        CancellationToken cancellationToken,
+        bool allowNullResult = false)
+    {
+        var payload = await SendPayloadAsync(method, relativeUrl, body, authenticate, cancellationToken).ConfigureAwait(false);
+        return ReadResult<T>(payload.Response, payload.Body, allowNullResult);
+    }
+
+    private async Task<(HttpResponseMessage Response, string Body)> SendPayloadAsync(
         HttpMethod method,
         string relativeUrl,
         object? body,
@@ -103,12 +146,9 @@ public sealed class AbpApiClient : IDisposable
                 continue;
             }
 
-            using (response)
-            {
-                AppConfig.RememberActiveApiBaseUrl(baseUrl);
-                var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                return ReadResult<T>(response, payload);
-            }
+            AppConfig.RememberActiveApiBaseUrl(baseUrl);
+            var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return (response, payload);
         }
 
         if (lastNetworkError != null)
@@ -153,46 +193,54 @@ public sealed class AbpApiClient : IDisposable
         }
     }
 
-    private static T ReadResult<T>(HttpResponseMessage response, string payload)
+    private static T ReadResult<T>(HttpResponseMessage response, string payload, bool allowNullResult)
     {
-        AbpResponse<T>? envelope = null;
-        if (!string.IsNullOrWhiteSpace(payload))
+        using (response)
         {
-            try
+            AbpResponse<T>? envelope = null;
+            if (!string.IsNullOrWhiteSpace(payload))
             {
-                envelope = JsonSerializer.Deserialize<AbpResponse<T>>(payload, JsonDefaults.Options);
+                try
+                {
+                    envelope = JsonSerializer.Deserialize<AbpResponse<T>>(payload, JsonDefaults.Options);
+                }
+                catch (JsonException)
+                {
+                    envelope = null;
+                }
             }
-            catch (JsonException)
+
+            if (!response.IsSuccessStatusCode)
             {
-                envelope = null;
+                var message = FirstNonEmpty(
+                    envelope?.Error?.Details,
+                    envelope?.Error?.Message,
+                    $"Request failed ({(int)response.StatusCode}).");
+                throw new ApiException(message!);
             }
-        }
 
-        if (!response.IsSuccessStatusCode)
-        {
-            var message = FirstNonEmpty(
-                envelope?.Error?.Details,
-                envelope?.Error?.Message,
-                $"Request failed ({(int)response.StatusCode}).");
-            throw new ApiException(message!);
-        }
+            if (envelope == null)
+            {
+                throw new ApiException("The server returned an empty or invalid response.");
+            }
 
-        if (envelope == null)
-        {
-            throw new ApiException("The server returned an empty or invalid response.");
-        }
+            if (!envelope.Success || envelope.Error != null)
+            {
+                throw new ApiException(FirstNonEmpty(envelope.Error?.Details, envelope.Error?.Message, "The request failed.")!);
+            }
 
-        if (!envelope.Success || envelope.Error != null)
-        {
-            throw new ApiException(FirstNonEmpty(envelope.Error?.Details, envelope.Error?.Message, "The request failed.")!);
-        }
+            if (envelope.Result == null)
+            {
+                if (allowNullResult)
+                {
+                    return default!;
+                }
 
-        if (envelope.Result == null)
-        {
-            throw new ApiException("The server did not return a result.");
-        }
+                throw new ApiException("The server did not return a result.");
+            }
 
-        return envelope.Result;
+            return envelope.Result;
+        }
     }
 
     private static string CombineUrl(string baseUrl, string relativeUrl)

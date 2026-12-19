@@ -9,10 +9,12 @@ public sealed class SalesForm : Form
 {
     private readonly AbpApiClient _apiClient;
     private readonly SalePosService _salePosService;
+    private readonly PermissionService _permissionService;
     private readonly Panel _topBar;
     private readonly Label _brandLabel;
     private readonly Label _userLabel;
     private readonly Label _branchLabel;
+    private readonly Button _productsButton;
     private readonly Panel _leftPanel;
     private readonly Panel _rightPanel;
     private readonly Label _searchLabel;
@@ -46,11 +48,13 @@ public sealed class SalesForm : Form
     {
         _apiClient = new AbpApiClient();
         _salePosService = new SalePosService(_apiClient);
+        _permissionService = new PermissionService(_apiClient);
 
         _topBar = new Panel();
         _brandLabel = new Label();
         _userLabel = new Label();
         _branchLabel = new Label();
+        _productsButton = new Button();
         _leftPanel = new Panel();
         _rightPanel = new Panel();
         _searchLabel = new Label();
@@ -118,6 +122,15 @@ public sealed class SalesForm : Form
         _userLabel.TextAlign = ContentAlignment.MiddleRight;
         _branchLabel.TextAlign = ContentAlignment.MiddleRight;
 
+        _productsButton.Text = "Products";
+        _productsButton.FlatStyle = FlatStyle.Flat;
+        _productsButton.BackColor = Theme.GreenSoft;
+        _productsButton.ForeColor = Theme.GreenDeep;
+        _productsButton.Font = Theme.LabelFont;
+        _productsButton.Cursor = Cursors.Hand;
+        _productsButton.FlatAppearance.BorderSize = 0;
+        _productsButton.Visible = false;
+
         _leftPanel.BackColor = Theme.Surface;
         _leftPanel.Padding = new Padding(16);
 
@@ -169,6 +182,7 @@ public sealed class SalesForm : Form
         _checkoutButton.Height = 48;
 
         _topBar.Controls.Add(_brandLabel);
+        _topBar.Controls.Add(_productsButton);
         _topBar.Controls.Add(_userLabel);
         _topBar.Controls.Add(_branchLabel);
         _leftPanel.Controls.Add(_searchLabel);
@@ -204,9 +218,11 @@ public sealed class SalesForm : Form
         Shown += async (_, _) =>
         {
             LayoutSales();
+            await LoadPermissionsAsync();
             await LoadCatalogAsync();
             _searchBox.Focus();
         };
+        _productsButton.Click += async (_, _) => await OpenProductsAsync();
         _searchBox.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -256,8 +272,16 @@ public sealed class SalesForm : Form
 
         var topHeight = 78;
         _topBar.SetBounds(0, 0, ClientSize.Width, topHeight);
-        var sideWidth = Math.Min(360, Math.Max(220, ClientSize.Width / 3));
-        _brandLabel.SetBounds(20, 18, Math.Max(180, ClientSize.Width - sideWidth - 40), 42);
+        var brandWidth = Math.Max(220, TextRenderer.MeasureText(_brandLabel.Text, _brandLabel.Font).Width + 24);
+        _brandLabel.SetBounds(20, 18, brandWidth, 42);
+        var productsLeft = _brandLabel.Right + 16;
+        if (_productsButton.Visible)
+        {
+            _productsButton.SetBounds(productsLeft, 20, 128, 38);
+        }
+
+        var leftUsed = _productsButton.Visible ? productsLeft + 148 : _brandLabel.Right + 20;
+        var sideWidth = Math.Min(360, Math.Max(220, ClientSize.Width - leftUsed - 32));
         _branchLabel.SetBounds(ClientSize.Width - sideWidth - 16, 12, sideWidth, 26);
         _userLabel.SetBounds(ClientSize.Width - sideWidth - 16, 40, sideWidth, 26);
 
@@ -323,6 +347,34 @@ public sealed class SalesForm : Form
 
         customerLabel.BringToFront();
         _suggestionList.BringToFront();
+    }
+
+    private async Task LoadPermissionsAsync()
+    {
+        try
+        {
+            await _permissionService.LoadAsync();
+            _productsButton.Visible = PermissionService.IsGranted(PermissionService.PagesProducts);
+        }
+        catch (Exception)
+        {
+            _productsButton.Visible = false;
+        }
+
+        LayoutSales();
+    }
+
+    private async Task OpenProductsAsync()
+    {
+        if (!PermissionService.IsGranted(PermissionService.PagesProducts))
+        {
+            ShowStatus("You do not have permission to view products.");
+            return;
+        }
+
+        using var productsForm = new ProductManagementForm();
+        productsForm.ShowDialog(this);
+        _searchBox.Focus();
     }
 
     private async Task LoadCatalogAsync()
