@@ -213,8 +213,9 @@ namespace SmartPos.Branches
             }
 
             // Only host admin with approve permission may change StatusId.
-            // Selecting Approved sends an activation email and keeps Pending.
+            // Selecting Approved either emails a link (Pending until opened) or activates immediately.
             var sendActivationEmail = false;
+            var activateWithoutEmail = false;
             if (AbpSession.TenantId == null
                 && input.StatusId > 0
                 && input.StatusId != branch.StatusId
@@ -223,7 +224,14 @@ namespace SmartPos.Branches
                 var status = await _branchStatusLookup.GetAsync(input.StatusId);
                 if (BranchStatuses.IsApproved(status.Name))
                 {
-                    sendActivationEmail = true;
+                    if (input.ActivateWithoutEmail)
+                    {
+                        activateWithoutEmail = true;
+                    }
+                    else
+                    {
+                        sendActivationEmail = true;
+                    }
                 }
                 else
                 {
@@ -258,6 +266,11 @@ namespace SmartPos.Branches
             {
                 await EnsurePermanentGroceryCategoryAsync(branch);
                 await EnsureDefaultHeroSlidesAsync(branch);
+            }
+
+            if (activateWithoutEmail)
+            {
+                return await ActivateBranchWithoutEmailAsync(new EntityDto<int>(branch.Id));
             }
 
             if (sendActivationEmail)
@@ -519,9 +532,14 @@ namespace SmartPos.Branches
         {
             var status = await _branchStatusLookup.GetAsync(input.StatusId);
 
-            // Approved means "send activation email"; status stays Pending until the link is opened.
+            // Approved: either email activation link, or activate immediately without email.
             if (BranchStatuses.IsApproved(status.Name))
             {
+                if (input.ActivateWithoutEmail)
+                {
+                    return await ActivateBranchWithoutEmailAsync(new EntityDto<int>(input.Id));
+                }
+
                 return await RequestBranchActivationAsync(new EntityDto<int>(input.Id));
             }
 
@@ -574,6 +592,56 @@ namespace SmartPos.Branches
                 // Approve seed request and copy host catalog into branch-owned tables first.
                 await _branchCatalogSeedService.ApproveAndCopyAsync(branch, AbpSession.UserId);
                 await SendBranchActivationEmailAsync(branch);
+                return await GetAsync(new EntityDto<int>(branch.Id));
+            }
+        }
+
+        /// <summary>
+        /// Host admin: copy seed catalog and mark the branch Approved/Active without email confirmation.
+        /// </summary>
+        [AbpAuthorize(PermissionNames.Pages_Branches_Approve)]
+        public async Task<BranchDto> ActivateBranchWithoutEmailAsync(EntityDto<int> input)
+        {
+            using (CurrentUnitOfWork.DisableFilter(AbpDataFilters.MayHaveTenant))
+            {
+                var branch = await Repository.GetAll()
+                    .FirstOrDefaultAsync(x => x.Id == input.Id);
+
+                if (branch == null)
+                {
+                    throw new UserFriendlyException("Branch not found.");
+                }
+
+                if (!branch.TenantId.HasValue)
+                {
+                    throw new UserFriendlyException("Host branches do not require activation.");
+                }
+
+                var pendingStatusId = await _branchStatusLookup.GetIdAsync(BranchStatuses.Pending);
+                var approvedStatusId = await _branchStatusLookup.GetIdAsync(BranchStatuses.Approved);
+
+                // Already approved+active: idempotent success for host admin retries.
+                if (branch.StatusId == approvedStatusId && branch.IsActive)
+                {
+                    ClearActivationToken(branch);
+                    await CurrentUnitOfWork.SaveChangesAsync();
+                    return await GetAsync(new EntityDto<int>(branch.Id));
+                }
+
+                if (branch.StatusId != pendingStatusId && branch.StatusId != approvedStatusId)
+                {
+                    throw new UserFriendlyException(
+                        "Only pending branches can be activated without email confirmation.");
+                }
+
+                await _branchCatalogSeedService.ApproveAndCopyAsync(branch, AbpSession.UserId);
+
+                branch.StatusId = approvedStatusId;
+                branch.IsActive = true;
+                ClearActivationToken(branch);
+                await CurrentUnitOfWork.SaveChangesAsync();
+                await ClearLookupCacheAsync();
+
                 return await GetAsync(new EntityDto<int>(branch.Id));
             }
         }

@@ -79,6 +79,18 @@
                                 pButton
                                 pRipple
                                 type="button"
+                                icon="pi pi-check-circle"
+                                label="Activate now"
+                                class="p-button-sm p-button-outlined p-button-success"
+                                pTooltip="Approve and activate without email confirmation"
+                                tooltipPosition="top"
+                                [disabled]="actionBusyId === branch.id"
+                                (click)="activateBranchWithoutEmail(branch)"
+                            ></button>
+                            <button
+                                pButton
+                                pRipple
+                                type="button"
                                 icon="pi pi-times"
                                 label="Reject"
                                 class="p-button-sm p-button-danger p-button-outlined"

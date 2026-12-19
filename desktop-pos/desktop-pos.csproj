@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk" InitialTargets="StopDesktopPosIfRunning">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>desktop_pos</RootNamespace>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <Target Name="StopDesktopPosIfRunning" BeforeTargets="BeforeClean;Clean;PrepareForBuild;BeforeBuild">
+    <Exec Command="powershell -NoProfile -Command &quot;Get-Process desktop-pos -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 400&quot;" IgnoreExitCode="true" Condition="'$(OS)' == 'Windows_NT'" />
+  </Target>
+
+</Project>

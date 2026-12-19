@@ -125,5 +125,11 @@ namespace SmartPos.Branches.Dto
         /// <summary>Auto attendance check-in radius in feet. Default 200.</summary>
         [Range(1, 100000)]
         public int AttendanceAutoCheckInRadiusFeet { get; set; } = Branch.DefaultAttendanceAutoCheckInRadiusFeet;
+
+        /// <summary>
+        /// Host-only transfer flag: when selecting Approved on update, skip email and activate immediately.
+        /// Not persisted.
+        /// </summary>
+        public bool ActivateWithoutEmail { get; set; }
     }
 }

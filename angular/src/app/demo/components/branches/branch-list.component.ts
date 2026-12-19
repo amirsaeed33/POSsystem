@@ -234,6 +234,46 @@ export class BranchListComponent implements OnInit {
             });
     }
 
+    activateBranchWithoutEmail(branch: BranchDto): void {
+        if (!branch?.id) {
+            return;
+        }
+
+        this.confirmationService.confirm({
+            message: `Activate "${branch.name}" now without email confirmation? The branch will become Approved and Active immediately.`,
+            header: 'Activate without email',
+            icon: 'pi pi-check-circle',
+            acceptButtonStyleClass: 'p-button-success',
+            acceptLabel: 'Activate now',
+            accept: () => {
+                this.actionBusyId = branch.id;
+                this.branchService
+                    .activateWithoutEmail(branch.id)
+                    .then(() => {
+                        this.messageService.add({
+                            severity: 'success',
+                            summary: 'Branch activated',
+                            detail: `"${branch.name}" is Approved and Active (no email sent).`,
+                        });
+                        this.loadPendingApprovals();
+                        this.loadBranches();
+                    })
+                    .catch((error) => {
+                        this.messageService.add({
+                            severity: 'error',
+                            summary: 'Error',
+                            detail:
+                                error?.message ||
+                                'Failed to activate branch without email',
+                        });
+                    })
+                    .finally(() => {
+                        this.actionBusyId = null;
+                    });
+            },
+        });
+    }
+
     rejectBranch(branch: BranchDto): void {
         if (!branch?.id) {
             return;

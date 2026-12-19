@@ -1,0 +1,320 @@
+using desktop_pos.Helpers;
+using desktop_pos.Models;
+
+namespace desktop_pos.Controls;
+
+public sealed class ProductCard : Panel
+{
+    private readonly PictureBox _imageBox;
+    private readonly Panel _placeholder;
+    private readonly Label _tagLabel;
+    private readonly Label _nameLabel;
+    private readonly Label _priceLabel;
+    private readonly Label _stockLabel;
+    private readonly Label _qtyBadge;
+    private readonly PosProductDto _product;
+    private bool _hover;
+    private bool _ready;
+    private int _nameHeight;
+
+    public ProductCard(PosProductDto product, decimal displayPrice)
+    {
+        _product = product;
+        Margin = new Padding(5);
+        BackColor = Theme.White;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+
+        _imageBox = new PictureBox
+        {
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = Theme.EmeraldSoft,
+            Visible = false
+        };
+
+        _placeholder = new Panel { BackColor = Theme.EmeraldSoft };
+        _placeholder.Paint += Placeholder_Paint;
+
+        _tagLabel = new Label
+        {
+            Text = ShortTag(product),
+            Font = new Font("Segoe UI Semibold", 7.5f, FontStyle.Bold),
+            ForeColor = Theme.LoginEmerald800,
+            BackColor = Theme.EmeraldSoft,
+            TextAlign = ContentAlignment.MiddleCenter,
+            AutoSize = false,
+            UseMnemonic = false
+        };
+
+        _nameLabel = new Label
+        {
+            Text = product.Name ?? "Product",
+            Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+            ForeColor = Theme.LoginSlate900,
+            AutoSize = false,
+            AutoEllipsis = true,
+            UseMnemonic = false,
+            TextAlign = ContentAlignment.TopLeft,
+            BackColor = Theme.White
+        };
+
+        _priceLabel = new Label
+        {
+            Text = displayPrice.ToString("0.00"),
+            Font = new Font("Segoe UI Semibold", 11f, FontStyle.Bold),
+            ForeColor = Theme.LoginEmerald700,
+            AutoSize = false,
+            UseMnemonic = false,
+            BackColor = Theme.White
+        };
+
+        _stockLabel = new Label
+        {
+            Text = $"Stock {product.StockQuantity:0.##}",
+            Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold),
+            ForeColor = product.StockQuantity <= 0 ? Theme.RoseText : Theme.LoginSlate500,
+            BackColor = product.StockQuantity <= 0 ? Theme.RoseSoft : Theme.LoginSlate100,
+            TextAlign = ContentAlignment.MiddleCenter,
+            AutoSize = false,
+            UseMnemonic = false
+        };
+
+        _qtyBadge = new Label
+        {
+            Text = string.Empty,
+            Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
+            ForeColor = Theme.White,
+            BackColor = Theme.LoginEmerald700,
+            TextAlign = ContentAlignment.MiddleCenter,
+            AutoSize = false,
+            Visible = false,
+            UseMnemonic = false
+        };
+
+        Controls.Add(_imageBox);
+        Controls.Add(_placeholder);
+        Controls.Add(_tagLabel);
+        Controls.Add(_nameLabel);
+        Controls.Add(_priceLabel);
+        Controls.Add(_stockLabel);
+        Controls.Add(_qtyBadge);
+
+        Click += (_, _) => Selected?.Invoke(this, _product);
+        foreach (Control child in Controls)
+        {
+            child.Click += (_, _) => Selected?.Invoke(this, _product);
+            child.Cursor = Cursors.Hand;
+        }
+
+        MouseEnter += (_, _) => SetHover(true);
+        MouseLeave += (_, _) => SetHover(false);
+        foreach (Control child in Controls)
+        {
+            child.MouseEnter += (_, _) => SetHover(true);
+            child.MouseLeave += (_, _) =>
+            {
+                if (!ClientRectangle.Contains(PointToClient(Cursor.Position)))
+                {
+                    SetHover(false);
+                }
+            };
+        }
+
+        _ready = true;
+        _nameHeight = S(32);
+        Width = S(168);
+        Height = S(148);
+        LayoutCard();
+    }
+
+    public event EventHandler<PosProductDto>? Selected;
+
+    public PosProductDto Product => _product;
+
+    public void SetImage(Image? image)
+    {
+        _imageBox.Image?.Dispose();
+        _imageBox.Image = image;
+        var hasImage = image != null;
+        _imageBox.Visible = hasImage;
+        _placeholder.Visible = !hasImage;
+        _tagLabel.Visible = !hasImage;
+    }
+
+    public void SetPrice(decimal displayPrice)
+    {
+        _priceLabel.Text = displayPrice.ToString("0.00");
+    }
+
+    public void SetCartQuantity(decimal quantity)
+    {
+        var show = quantity > 0;
+        _qtyBadge.Visible = show;
+        _qtyBadge.Text = quantity.ToString("0.##");
+        if (show)
+        {
+            _qtyBadge.BringToFront();
+        }
+    }
+
+    public void SetCardWidth(int width)
+    {
+        SetCardSize(width, MeasureNameHeight(width));
+    }
+
+    public void SetCardSize(int width, int nameHeight)
+    {
+        Margin = new Padding(S(4));
+        Width = Math.Max(S(110), width);
+        _nameHeight = Math.Max(S(18), nameHeight);
+        LayoutCard();
+    }
+
+    public int MeasureNameHeight(int width)
+    {
+        var pad = S(8);
+        var inner = Math.Max(S(80), Math.Max(S(110), width) - (pad * 2));
+        var oneLine = Math.Max(S(18), _nameLabel.Font.Height + S(2));
+        var measured = TextRenderer.MeasureText(
+            _nameLabel.Text,
+            _nameLabel.Font,
+            new Size(inner, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding);
+        return Math.Min(oneLine * 2, Math.Max(oneLine, measured.Height));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var fill = new SolidBrush(Theme.White);
+        using var pen = new Pen(_hover ? Theme.LoginEmerald600 : Theme.LoginSlate200);
+        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, bounds, S(12));
+        GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, bounds, S(12));
+    }
+
+    protected override void OnResize(EventArgs eventargs)
+    {
+        base.OnResize(eventargs);
+        LayoutCard();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _imageBox.Image?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private void LayoutCard()
+    {
+        if (!_ready)
+        {
+            return;
+        }
+
+        var pad = S(8);
+        var inner = Math.Max(S(80), Width - (pad * 2));
+        var imageHeight = S(62);
+        var nameHeight = Math.Max(S(18), _nameHeight);
+        var priceHeight = S(22);
+        _imageBox.SetBounds(pad, pad, inner, imageHeight);
+        _placeholder.SetBounds(pad, pad, inner, imageHeight);
+        _tagLabel.SetBounds(pad, pad + imageHeight - S(18), inner, S(14));
+        var nameTop = pad + imageHeight + S(6);
+        _nameLabel.SetBounds(pad, nameTop, inner, nameHeight);
+        Height = nameTop + nameHeight + S(4) + priceHeight + pad;
+        var priceTop = Height - pad - priceHeight;
+        _priceLabel.SetBounds(pad, priceTop, Math.Max(S(48), inner / 2), priceHeight);
+        var stockWidth = Math.Min(S(68), Math.Max(S(54), inner / 2));
+        _stockLabel.SetBounds(Width - pad - stockWidth, priceTop + S(1), stockWidth, S(18));
+        ApplyStockRegion();
+        _qtyBadge.SetBounds(Width - S(30), S(6), S(22), S(20));
+        _placeholder.SendToBack();
+        _imageBox.SendToBack();
+        _tagLabel.BringToFront();
+        if (_qtyBadge.Visible)
+        {
+            _qtyBadge.BringToFront();
+        }
+    }
+
+    private void Placeholder_Paint(object? sender, PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        e.Graphics.Clear(Theme.EmeraldSoft);
+        var iconSize = S(22);
+        var iconTop = Math.Max(S(6), (_placeholder.Height - S(18) - iconSize) / 2);
+        var icon = new Rectangle((_placeholder.Width - iconSize) / 2, iconTop, iconSize, iconSize);
+        GraphicsHelper.DrawBookIcon(e.Graphics, icon, Color.FromArgb(180, Theme.LoginEmerald700));
+    }
+
+    private void ApplyStockRegion()
+    {
+        if (_stockLabel.Width <= 0 || _stockLabel.Height <= 0)
+        {
+            return;
+        }
+
+        using var path = GraphicsHelper.CreateRoundedRectangle(new Rectangle(0, 0, _stockLabel.Width, _stockLabel.Height), _stockLabel.Height / 2);
+        _stockLabel.Region?.Dispose();
+        _stockLabel.Region = new Region(path);
+    }
+
+    private void SetHover(bool hover)
+    {
+        _hover = hover;
+        Invalidate();
+    }
+
+    private int S(int value)
+    {
+        return DpiScale.Px(this, value);
+    }
+
+    private static string ShortTag(PosProductDto product)
+    {
+        var name = product.Name ?? string.Empty;
+        var category = product.CategoryName ?? string.Empty;
+        if (ContainsWord(name, "pizza") || ContainsWord(category, "pizza"))
+        {
+            return "PIZZA";
+        }
+
+        if (ContainsWord(name, "wrap") || ContainsWord(category, "wrap"))
+        {
+            return "WRAP";
+        }
+
+        if (ContainsWord(name, "burg") || ContainsWord(category, "burg"))
+        {
+            return "BURGER";
+        }
+
+        if (ContainsWord(category, "platter"))
+        {
+            return "PLATTER";
+        }
+
+        if (ContainsWord(category, "handi"))
+        {
+            return "HANDI";
+        }
+
+        if (string.IsNullOrWhiteSpace(category))
+        {
+            return "ITEM";
+        }
+
+        var firstWord = category.Trim().ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+        return firstWord.Length <= 10 ? firstWord : firstWord[..10];
+    }
+
+    private static bool ContainsWord(string value, string word)
+    {
+        return value.Contains(word, StringComparison.OrdinalIgnoreCase);
+    }
+}

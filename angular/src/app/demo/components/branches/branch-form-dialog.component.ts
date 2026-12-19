@@ -42,6 +42,8 @@ export class BranchFormDialogComponent implements OnChanges {
     saving = false;
     loading = false;
     locating = false;
+    /** Host admin: skip activation email when selecting Approved. */
+    activateWithoutEmail = false;
     private originalStatusId = 0;
 
     companyTypes: HostCatalogItemDto[] = [];
@@ -98,6 +100,22 @@ export class BranchFormDialogComponent implements OnChanges {
         return (
             !!this.branchId &&
             this.permissionService.isGranted(PermissionNames.BranchesApprove)
+        );
+    }
+
+    get isSelectingApproved(): boolean {
+        if (!this.canEditStatus || !this.branch?.statusId) {
+            return false;
+        }
+        if (this.branch.statusId === this.originalStatusId) {
+            return false;
+        }
+        const selected = this.statusOptions.find(
+            (x) => x.id === this.branch.statusId
+        );
+        return (
+            (selected?.name || '').toLowerCase() ===
+            BranchStatuses.Approved.toLowerCase()
         );
     }
 
@@ -310,6 +328,8 @@ export class BranchFormDialogComponent implements OnChanges {
             this.branch.statusId !== this.originalStatusId &&
             (selectedStatus?.name || '').toLowerCase() ===
                 BranchStatuses.Approved.toLowerCase();
+        const skipEmail =
+            requestingActivation && this.activateWithoutEmail;
 
         const request = this.branchId
             ? this.branchService.update({
@@ -325,6 +345,7 @@ export class BranchFormDialogComponent implements OnChanges {
                   statusId: this.canEditStatus
                       ? this.branch.statusId
                       : undefined,
+                  activateWithoutEmail: skipEmail,
                   isActive: createPayload.isActive ?? true,
                   imagePath: this.branch.imagePath,
               })
@@ -332,7 +353,13 @@ export class BranchFormDialogComponent implements OnChanges {
 
         request
             .then(async (saved) => {
-                if (requestingActivation) {
+                if (requestingActivation && skipEmail) {
+                    this.messageService.add({
+                        severity: 'success',
+                        summary: 'Branch activated',
+                        detail: 'Branch is Approved and Active (no email sent).',
+                    });
+                } else if (requestingActivation) {
                     this.messageService.add({
                         severity: 'success',
                         summary: 'Activation email sent',
@@ -473,6 +500,7 @@ export class BranchFormDialogComponent implements OnChanges {
         this.imagePreview = '';
         this.saving = false;
         this.loading = false;
+        this.activateWithoutEmail = false;
         this.originalStatusId = 0;
         this.companyTypes = [];
         this.selectedCompanyTypeId = null;

@@ -430,9 +430,16 @@ export class KitchenComponent implements OnInit, OnDestroy {
             return '—';
         }
         const totalSec = Math.max(0, Math.floor((this.nowMs - start) / 1000));
-        const mins = Math.floor(totalSec / 60);
+        const oneDaySec = 24 * 60 * 60;
+        // Up to 1 day: live hours, minutes, and seconds. After that: calendar-style days ago.
+        if (totalSec > oneDaySec) {
+            const days = Math.floor(totalSec / oneDaySec);
+            return days === 1 ? '1 day ago' : `${days} days ago`;
+        }
+        const hours = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
         const secs = totalSec % 60;
-        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        return `${hours}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
     }
 
     paymentTotal(order: RunningOrderRow): number {

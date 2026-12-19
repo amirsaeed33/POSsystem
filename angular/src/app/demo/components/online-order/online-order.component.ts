@@ -186,6 +186,7 @@ export class OnlineOrderComponent implements OnInit, OnDestroy {
 
     // Foodies Pakistan Product Detail Modal / Bottom-Sheet
     detailModalVisible = false;
+    productImagePreviewVisible = false;
     selectedProduct: any | null = null;
     detailQuantity = 1;
     productModifierGroups: ProductModifierGroupDto[] = [];
@@ -3127,6 +3128,7 @@ export class OnlineOrderComponent implements OnInit, OnDestroy {
     }
 
     closeProductModal(): void {
+        this.productImagePreviewVisible = false;
         this.detailModalVisible = false;
         this.selectedProduct = null;
         this.productModifierGroups = [];
@@ -3134,6 +3136,17 @@ export class OnlineOrderComponent implements OnInit, OnDestroy {
         this.dealCustomiseItems = [];
         this.loadingModifiers = false;
         this.loadingDeal = false;
+    }
+
+    openProductImagePreview(): void {
+        if (!this.selectedProduct || !this.hasProductImage(this.selectedProduct)) {
+            return;
+        }
+        this.productImagePreviewVisible = true;
+    }
+
+    closeProductImagePreview(): void {
+        this.productImagePreviewVisible = false;
     }
 
     updateDetailQuantity(change: number): void {

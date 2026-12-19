@@ -155,6 +155,22 @@ foreach ($folder in $imageFolders) {
     }
 }
 
+# Also merge images saved while running `dotnet run` from the Host project
+# (uploads land in Host/wwwroot, not publish\webhost).
+$hostWwwroot = Join-Path $root "aspnet-core\src\SmartPos.Web.Host\wwwroot"
+foreach ($folder in $imageFolders) {
+    $src = Join-Path $hostWwwroot $folder
+    if (-not (Test-Path $src)) {
+        continue
+    }
+    $dest = Join-Path $wwwroot $folder
+    if (-not (Test-Path $dest)) {
+        New-Item -ItemType Directory -Path $dest | Out-Null
+    }
+    Copy-Item (Join-Path $src "*") $dest -Recurse -Force
+    Write-Host ("Merged Host wwwroot\" + $folder)
+}
+
 Write-Host "==> Copying Angular SPA..."
 Copy-Item -Path (Join-Path $angularDist "*") -Destination $wwwroot -Recurse -Force
 if (-not (Test-Path (Join-Path $wwwroot "index.html"))) {
