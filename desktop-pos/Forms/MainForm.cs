@@ -22,6 +22,9 @@ public sealed class MainForm : Form
     private readonly Panel _sidebar;
     private readonly NavRailButton _posButton;
     private readonly NavRailButton _productsButton;
+    private readonly Panel _sidebarFooter;
+    private readonly Label _inventoryCaption;
+    private readonly Label _inventoryValue;
     private readonly Panel _contentHost;
     private readonly Label _statusLabel;
     private SalesForm? _salesForm;
@@ -48,6 +51,9 @@ public sealed class MainForm : Form
         _sidebar = new Panel();
         _posButton = new NavRailButton(SessionContext.IsRestaurant ? "Dine Hub" : "POS", NavRailButton.NavIcon.Hub);
         _productsButton = new NavRailButton("Products", NavRailButton.NavIcon.Products);
+        _sidebarFooter = new Panel();
+        _inventoryCaption = new Label();
+        _inventoryValue = new Label();
         _contentHost = new Panel();
         _statusLabel = new Label();
 
@@ -145,8 +151,23 @@ public sealed class MainForm : Form
         _topBar.Controls.Add(_minimizeButton);
         _topBar.Controls.Add(_maximizeButton);
         _topBar.Controls.Add(_closeButton);
+        _sidebarFooter.BackColor = Theme.White;
+        _sidebarFooter.Visible = false;
+        _sidebarFooter.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.LoginSlate100);
+            e.Graphics.DrawLine(pen, S(8), 0, _sidebarFooter.Width - S(8), 0);
+        };
+        ConfigureLabel(_inventoryCaption, "INVENTORY", new Font("Segoe UI Semibold", 8f, FontStyle.Bold), Theme.LoginSlate400);
+        ConfigureLabel(_inventoryValue, string.Empty, new Font("Segoe UI", 9f), Theme.LoginSlate500);
+        _inventoryCaption.BackColor = Theme.White;
+        _inventoryValue.BackColor = Theme.White;
+        _sidebarFooter.Controls.Add(_inventoryCaption);
+        _sidebarFooter.Controls.Add(_inventoryValue);
+
         _sidebar.Controls.Add(_posButton);
         _sidebar.Controls.Add(_productsButton);
+        _sidebar.Controls.Add(_sidebarFooter);
         _contentHost.Controls.Add(_statusLabel);
         Controls.Add(_contentHost);
         Controls.Add(_sidebar);
@@ -228,6 +249,12 @@ public sealed class MainForm : Form
     {
         var form = new ProductManagementForm();
         form.PrepareForShell();
+        form.CatalogCountChanged += (_, count) =>
+        {
+            _inventoryValue.Text = count == 1 ? "1 product" : $"{count} products";
+            _sidebarFooter.Visible = true;
+            LayoutSidebar();
+        };
         _contentHost.Controls.Add(form);
         form.Show();
         return form;
@@ -306,6 +333,11 @@ public sealed class MainForm : Form
         {
             _productsButton.SetBounds(inset, top, buttonWidth, buttonHeight);
         }
+
+        var footerHeight = S(52);
+        _sidebarFooter.SetBounds(S(8), Math.Max(S(8), _sidebar.ClientSize.Height - footerHeight - S(10)), Math.Max(S(80), _sidebar.ClientSize.Width - S(16)), footerHeight);
+        _inventoryCaption.SetBounds(S(10), S(12), _sidebarFooter.Width - S(16), S(16));
+        _inventoryValue.SetBounds(S(10), S(28), _sidebarFooter.Width - S(16), S(18));
     }
 
     private void ShowStatus(string message)

@@ -8,6 +8,7 @@ public sealed class ModernButton : Button
     private bool _pressed;
     private bool _showTrailingArrow;
     private bool _showLeadingCheck;
+    private bool _showLeadingPlus;
     private Color _fillColor = Theme.GreenButton;
     private Color _hoverColor = Theme.GreenButtonHover;
     private Color _pressedColor = Theme.GreenButtonPressed;
@@ -46,6 +47,17 @@ public sealed class ModernButton : Button
         set
         {
             _showLeadingCheck = value;
+            Invalidate();
+        }
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowLeadingPlus
+    {
+        get => _showLeadingPlus;
+        set
+        {
+            _showLeadingPlus = value;
             Invalidate();
         }
     }
@@ -146,6 +158,27 @@ public sealed class ModernButton : Button
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
         using var brush = new SolidBrush(fillColor);
         GraphicsHelper.FillRoundedRectangle(pevent.Graphics, brush, bounds, _cornerRadius);
+
+        if (_showLeadingPlus)
+        {
+            var plusTextSize = TextRenderer.MeasureText(Text, Font);
+            var plusSize = Math.Max(12, Height / 4);
+            var plusContentWidth = plusTextSize.Width + plusSize + 8;
+            var plusLeft = Math.Max(8, (Width - plusContentWidth) / 2);
+            var plusColor = Enabled ? Theme.White : Color.FromArgb(230, 240, 234);
+            GraphicsHelper.DrawPlusIcon(
+                pevent.Graphics,
+                new Rectangle(plusLeft, (Height - plusSize) / 2, plusSize, plusSize),
+                plusColor);
+            TextRenderer.DrawText(
+                pevent.Graphics,
+                Text,
+                Font,
+                new Rectangle(plusLeft + plusSize + 6, 0, plusTextSize.Width + 4, Height),
+                plusColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            return;
+        }
 
         if (_showLeadingCheck && Enabled)
         {
