@@ -1049,12 +1049,43 @@ namespace SmartPos.Products
             var isRestaurant = input?.IsRestaurant == true;
             var price = input?.Price;
 
-            var apiKey = (_configuration["Ai:OpenAiApiKey"] ?? string.Empty).Trim();
-            if (!apiKey.IsNullOrWhiteSpace())
+            // Prefer Gemini when configured; then OpenAI; otherwise local template.
+            var geminiKey = (_configuration["Ai:GeminiApiKey"] ?? string.Empty).Trim();
+            if (!geminiKey.IsNullOrWhiteSpace())
             {
                 try
                 {
-                    var aiText = await GenerateWithOpenAiAsync(apiKey, name, categoryName, isRestaurant, price);
+                    var aiText = await GenerateWithGeminiAsync(
+                        geminiKey,
+                        name,
+                        categoryName,
+                        isRestaurant,
+                        price);
+                    if (!aiText.IsNullOrWhiteSpace())
+                    {
+                        return new GenerateProductDescriptionResultDto
+                        {
+                            Description = TruncateDescription(aiText),
+                        };
+                    }
+                }
+                catch
+                {
+                    // Fall through to OpenAI / local when Gemini is unavailable.
+                }
+            }
+
+            var openAiKey = (_configuration["Ai:OpenAiApiKey"] ?? string.Empty).Trim();
+            if (!openAiKey.IsNullOrWhiteSpace())
+            {
+                try
+                {
+                    var aiText = await GenerateWithOpenAiAsync(
+                        openAiKey,
+                        name,
+                        categoryName,
+                        isRestaurant,
+                        price);
                     if (!aiText.IsNullOrWhiteSpace())
                     {
                         return new GenerateProductDescriptionResultDto
@@ -1075,6 +1106,125 @@ namespace SmartPos.Products
             };
         }
 
+        private string BuildProductDescriptionPrompt(
+            string name,
+            string categoryName,
+            bool isRestaurant,
+            decimal? price)
+        {
+            var context = isRestaurant
+                ? "restaurant menu item for an online food ordering storefront"
+                : "retail product for an online store catalog";
+            var categoryPart = categoryName.IsNullOrWhiteSpace()
+                ? string.Empty
+                : $" Category: {categoryName}.";
+            var pricePart = price.HasValue && price.Value > 0
+                ? $" Sale price: {price.Value:0.##}."
+                : string.Empty;
+
+            return
+                $"Write a short, appetizing product description (1-2 sentences, max 220 characters) for this {context}. " +
+                $"Product name: {name}.{categoryPart}{pricePart} " +
+                "No hashtags, no emojis, no quotes, no markdown.";
+        }
+
+        private async Task<string> GenerateWithGeminiAsync(
+            string apiKey,
+            string name,
+            string categoryName,
+            bool isRestaurant,
+            decimal? price)
+        {
+            // Flash-Lite + MINIMAL thinking keeps product blurbs fast (~2s).
+            // gemini-3.8-flash defaults to heavier thinking and often hangs/empties with low token caps.
+            var model = (_configuration["Ai:GeminiModel"] ?? "gemini-3.5-flash-lite").Trim();
+            if (model.IsNullOrWhiteSpace())
+            {
+                model = "gemini-3.5-flash-lite";
+            }
+
+            var thinkingLevel = (_configuration["Ai:GeminiThinkingLevel"] ?? "MINIMAL").Trim();
+            if (thinkingLevel.IsNullOrWhiteSpace())
+            {
+                thinkingLevel = "MINIMAL";
+            }
+
+            var prompt = BuildProductDescriptionPrompt(name, categoryName, isRestaurant, price);
+            var payload = new
+            {
+                contents = new object[]
+                {
+                    new
+                    {
+                        role = "user",
+                        parts = new object[]
+                        {
+                            new { text = prompt },
+                        },
+                    },
+                },
+                generationConfig = new
+                {
+                    temperature = 0.4,
+                    maxOutputTokens = 512,
+                    thinkingConfig = new
+                    {
+                        thinkingLevel,
+                    },
+                },
+            };
+
+            var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(25);
+            var url =
+                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(payload),
+                Encoding.UTF8,
+                "application/json");
+
+            using var response = await client.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new UserFriendlyException("Gemini AI request failed.");
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("candidates", out var candidates) ||
+                candidates.GetArrayLength() == 0)
+            {
+                return string.Empty;
+            }
+
+            var candidate = candidates[0];
+            if (!candidate.TryGetProperty("content", out var content) ||
+                !content.TryGetProperty("parts", out var parts))
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder();
+            foreach (var part in parts.EnumerateArray())
+            {
+                // Skip model "thought" parts when present; keep visible description text only.
+                if (part.TryGetProperty("thought", out var thoughtFlag) &&
+                    thoughtFlag.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
+                if (part.TryGetProperty("text", out var textEl))
+                {
+                    sb.Append(textEl.GetString());
+                }
+            }
+
+            return sb.ToString().Trim().Trim('"');
+        }
+
         private async Task<string> GenerateWithOpenAiAsync(
             string apiKey,
             string name,
@@ -1088,20 +1238,7 @@ namespace SmartPos.Products
                 model = "gpt-4o-mini";
             }
 
-            var context = isRestaurant
-                ? "restaurant menu item for an online food ordering storefront"
-                : "retail product for an online store catalog";
-            var categoryPart = categoryName.IsNullOrWhiteSpace()
-                ? string.Empty
-                : $" Category: {categoryName}.";
-            var pricePart = price.HasValue && price.Value > 0
-                ? $" Sale price: {price.Value:0.##}."
-                : string.Empty;
-
-            var prompt =
-                $"Write a short, appetizing product description (1-2 sentences, max 220 characters) for this {context}. " +
-                $"Product name: {name}.{categoryPart}{pricePart} " +
-                "No hashtags, no emojis, no quotes, no markdown.";
+            var prompt = BuildProductDescriptionPrompt(name, categoryName, isRestaurant, price);
 
             var payload = new
             {

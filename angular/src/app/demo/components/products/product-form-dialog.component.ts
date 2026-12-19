@@ -101,6 +101,12 @@ export class ProductFormDialogComponent implements OnChanges {
         return this.branchContext.isRestaurant();
     }
 
+    /** Restaurant with a short category list → chips instead of dropdown. */
+    get useCategoryChips(): boolean {
+        const count = (this.categories || []).length;
+        return this.isRestaurant && count > 0 && count < 6;
+    }
+
     get isPermanentGroceryCategory(): boolean {
         const category = (this.categories || []).find(
             (c) => c.id === this.product.categoryId
@@ -263,6 +269,14 @@ export class ProductFormDialogComponent implements OnChanges {
                 }
             }
         }
+    }
+
+    selectCategoryChip(categoryId: number): void {
+        if (this.saving || this.product.categoryId === categoryId) {
+            return;
+        }
+        this.product.categoryId = categoryId;
+        this.onCategoryChange(categoryId);
     }
 
     save(createAnother = false): void {

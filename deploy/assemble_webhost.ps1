@@ -88,6 +88,9 @@ $prodSettings = @{
   }
   Swagger = @{ ShowSummaries = $false }
   Ai = @{
+    GeminiApiKey = ""
+    GeminiModel = "gemini-3.5-flash-lite"
+    GeminiThinkingLevel = "MINIMAL"
     OpenAiApiKey = ""
     OpenAiModel = "gpt-4o-mini"
   }
@@ -110,6 +113,9 @@ if (Test-Path $backupSettings) {
         if ($null -ne $prev.Email.EnableSsl) { $prodSettings.Email.EnableSsl = [bool]$prev.Email.EnableSsl }
     }
     if ($prev.Ai) {
+        if ($prev.Ai.GeminiApiKey) { $prodSettings.Ai.GeminiApiKey = [string]$prev.Ai.GeminiApiKey }
+        if ($prev.Ai.GeminiModel) { $prodSettings.Ai.GeminiModel = [string]$prev.Ai.GeminiModel }
+        if ($prev.Ai.GeminiThinkingLevel) { $prodSettings.Ai.GeminiThinkingLevel = [string]$prev.Ai.GeminiThinkingLevel }
         if ($prev.Ai.OpenAiApiKey) { $prodSettings.Ai.OpenAiApiKey = [string]$prev.Ai.OpenAiApiKey }
         if ($prev.Ai.OpenAiModel) { $prodSettings.Ai.OpenAiModel = [string]$prev.Ai.OpenAiModel }
     }

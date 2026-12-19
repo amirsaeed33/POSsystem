@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, Injector } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import {
     CreateProductDto,
     PagedProductResultRequestDto,
@@ -128,16 +128,31 @@ export class ProductService {
         isRestaurant?: boolean;
         price?: number | null;
     }): Promise<string> {
-        const res: any = await firstValueFrom(
-            this.http.post<any>(`${this.apiUrl}/GenerateDescription`, {
-                name: input.name,
-                categoryName: input.categoryName || undefined,
-                isRestaurant: !!input.isRestaurant,
-                price: input.price != null && Number(input.price) > 0 ? Number(input.price) : undefined,
-            })
-        );
-        const result = this.unwrap(res, 'Failed to generate description');
-        return (result?.description || result?.Description || '').toString().trim();
+        try {
+            const res: any = await firstValueFrom(
+                this.http
+                    .post<any>(`${this.apiUrl}/GenerateDescription`, {
+                        name: input.name,
+                        categoryName: input.categoryName || undefined,
+                        isRestaurant: !!input.isRestaurant,
+                        price:
+                            input.price != null && Number(input.price) > 0
+                                ? Number(input.price)
+                                : undefined,
+                    })
+                    .pipe(
+                        // Keep UI from spinning forever if the AI provider stalls.
+                        timeout(35000)
+                    )
+            );
+            const result = this.unwrap(res, 'Failed to generate description');
+            return (result?.description || result?.Description || '').toString().trim();
+        } catch (error: any) {
+            if (error?.name === 'TimeoutError') {
+                throw new Error('AI took too long. Please try again.');
+            }
+            throw new Error(this.extractErrorMessage(error, 'Failed to generate description'));
+        }
     }
 
     async create(input: CreateProductDto): Promise<ProductDto> {

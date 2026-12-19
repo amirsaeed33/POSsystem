@@ -191,9 +191,39 @@
         <div class="formgrid grid">
             <div class="field flex flex-column gap-2" [ngClass]="isRestaurant ? 'col-12 md:col-6' : 'col-12 md:col-4'">
                 <label for="categoryId" class="font-medium">Category <span class="p-error">*</span></label>
-                <p-dropdown inputId="categoryId" [options]="categories" [(ngModel)]="product.categoryId" (onChange)="onCategoryChange($event.value)"
-                    optionLabel="name" optionValue="id" placeholder="Select category"
-                    [filter]="true" styleClass="w-full" [disabled]="saving" appendTo="body"></p-dropdown>
+                <div
+                    *ngIf="useCategoryChips"
+                    class="category-select-chips"
+                    role="listbox"
+                    aria-label="Select category"
+                >
+                    <button
+                        type="button"
+                        *ngFor="let cat of categories"
+                        class="category-select-chip"
+                        role="option"
+                        [attr.aria-selected]="product.categoryId === cat.id"
+                        [class.is-active]="product.categoryId === cat.id"
+                        [disabled]="saving"
+                        (click)="selectCategoryChip(cat.id)"
+                    >
+                        {{ cat.name }}
+                    </button>
+                </div>
+                <p-dropdown
+                    *ngIf="!useCategoryChips"
+                    inputId="categoryId"
+                    [options]="categories"
+                    [(ngModel)]="product.categoryId"
+                    (onChange)="onCategoryChange($event.value)"
+                    optionLabel="name"
+                    optionValue="id"
+                    placeholder="Select category"
+                    [filter]="true"
+                    styleClass="w-full"
+                    [disabled]="saving"
+                    appendTo="body"
+                ></p-dropdown>
             </div>
             <div class="field col-12 md:col-4 flex flex-column gap-2" *ngIf="!isRestaurant">
                 <label for="brandId" class="font-medium">Brand <span class="p-error">*</span></label>
