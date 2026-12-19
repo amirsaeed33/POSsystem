@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using desktop_pos.Controls;
 using desktop_pos.Helpers;
 using desktop_pos.Services;
 
@@ -8,23 +10,24 @@ public sealed class MainForm : Form
     private readonly AbpApiClient _apiClient;
     private readonly PermissionService _permissionService;
     private readonly Panel _topBar;
+    private readonly Panel _brandBadge;
     private readonly Label _brandLabel;
     private readonly Label _pageTitleLabel;
-    private readonly Label _userLabel;
+    private readonly Panel _branchBadge;
     private readonly Label _branchLabel;
-    private readonly Button _collapseButton;
+    private readonly Label _tenantLabel;
+    private readonly WindowCaptionButton _minimizeButton;
+    private readonly WindowCaptionButton _maximizeButton;
+    private readonly WindowCaptionButton _closeButton;
     private readonly Panel _sidebar;
+    private readonly Panel _navDivider;
+    private readonly NavRailButton _menuButton;
+    private readonly NavRailButton _posButton;
+    private readonly NavRailButton _productsButton;
     private readonly Panel _contentHost;
     private readonly Label _statusLabel;
-    private readonly Button _mainGroupButton;
-    private readonly Button _posButton;
-    private readonly Button _productsGroupButton;
-    private readonly Button _productsButton;
     private SalesForm? _salesForm;
     private ProductManagementForm? _productsForm;
-    private bool _sidebarCollapsed;
-    private bool _mainExpanded = true;
-    private bool _productsExpanded = true;
     private bool _canOpenPos;
     private bool _canOpenProducts;
     private string _activePage = string.Empty;
@@ -35,18 +38,22 @@ public sealed class MainForm : Form
         _permissionService = new PermissionService(_apiClient);
 
         _topBar = new Panel();
+        _brandBadge = new Panel();
         _brandLabel = new Label();
         _pageTitleLabel = new Label();
-        _userLabel = new Label();
+        _branchBadge = new Panel();
         _branchLabel = new Label();
-        _collapseButton = new Button();
+        _tenantLabel = new Label();
+        _minimizeButton = new WindowCaptionButton(WindowCaptionButton.CaptionKind.Minimize);
+        _maximizeButton = new WindowCaptionButton(WindowCaptionButton.CaptionKind.Maximize);
+        _closeButton = new WindowCaptionButton(WindowCaptionButton.CaptionKind.Close);
         _sidebar = new Panel();
+        _navDivider = new Panel();
+        _menuButton = new NavRailButton("Menu", NavRailButton.NavIcon.Menu);
+        _posButton = new NavRailButton(SessionContext.IsRestaurant ? "Hub" : "POS", NavRailButton.NavIcon.Hub);
+        _productsButton = new NavRailButton("Products", NavRailButton.NavIcon.Products);
         _contentHost = new Panel();
         _statusLabel = new Label();
-        _mainGroupButton = CreateGroupButton("Main");
-        _posButton = CreateItemButton(SessionContext.IsRestaurant ? "Dine Hub" : "POS");
-        _productsGroupButton = CreateGroupButton("Products");
-        _productsButton = CreateItemButton("Products");
 
         InitializeForm();
         BuildLayout();
@@ -66,6 +73,8 @@ public sealed class MainForm : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
+        _maximizeButton.RestoreMode = WindowState == FormWindowState.Maximized;
+        _maximizeButton.Invalidate();
         LayoutShell();
     }
 
@@ -75,34 +84,44 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
+        FormBorderStyle = FormBorderStyle.None;
         MinimumSize = new Size(1100, 720);
         ClientSize = new Size(1280, 800);
-        BackColor = Theme.Surface;
+        BackColor = Theme.Workspace;
         Font = Theme.BodyFont;
         DoubleBuffered = true;
         WindowState = FormWindowState.Maximized;
+        MaximizeBox = true;
+        MinimizeBox = true;
     }
 
     private void BuildLayout()
     {
         _topBar.BackColor = Theme.White;
-        ConfigureLabel(_brandLabel, "SmartPos", Theme.HeadingFont, Theme.TextPrimary);
-        ConfigureLabel(_pageTitleLabel, SessionContext.IsRestaurant ? "Dine Hub" : "POS", Theme.LabelFont, Theme.GreenButton);
-        ConfigureLabel(_userLabel, SessionContext.DisplayName ?? SessionContext.UserName ?? "Signed in", Theme.BodyFont, Theme.TextMuted);
-        ConfigureLabel(_branchLabel, SessionContext.BranchName ?? "No branch", Theme.LabelFont, Theme.GreenButton);
-        _userLabel.TextAlign = ContentAlignment.MiddleRight;
-        _branchLabel.TextAlign = ContentAlignment.MiddleRight;
-
-        StyleGhostButton(_collapseButton, "Menu");
-        _collapseButton.Click += (_, _) =>
+        _topBar.Paint += (_, e) =>
         {
-            _sidebarCollapsed = !_sidebarCollapsed;
-            LayoutShell();
+            using var pen = new Pen(Theme.LoginSlate200);
+            e.Graphics.DrawLine(pen, 0, _topBar.Height - 1, _topBar.Width, _topBar.Height - 1);
         };
+        _brandBadge.BackColor = Theme.LoginEmerald700;
+        _brandBadge.Paint += BrandBadge_Paint;
+        ConfigureLabel(_brandLabel, "SmartPos", new Font("Segoe UI Semibold", 12.5f, FontStyle.Bold), Theme.LoginSlate900);
+        ConfigureLabel(_pageTitleLabel, SessionContext.IsRestaurant ? "Dine Hub" : "POS", new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold), Theme.LoginEmerald700);
+        _branchBadge.BackColor = Theme.EmeraldSoft;
+        _branchBadge.Paint += BranchBadge_Paint;
+        ConfigureLabel(_branchLabel, SessionContext.BranchName ?? "No branch", new Font("Segoe UI Semibold", 9f, FontStyle.Bold), Theme.LoginEmerald900);
+        ConfigureLabel(_tenantLabel, SessionContext.TenancyName ?? SessionContext.DisplayName ?? string.Empty, new Font("Segoe UI", 8f), Theme.LoginSlate500);
+        _branchLabel.TextAlign = ContentAlignment.MiddleRight;
+        _tenantLabel.TextAlign = ContentAlignment.MiddleRight;
 
         _sidebar.BackColor = Theme.White;
-        _sidebar.Padding = new Padding(12);
-        _contentHost.BackColor = Theme.Surface;
+        _sidebar.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.LoginSlate200);
+            e.Graphics.DrawLine(pen, _sidebar.Width - 1, 0, _sidebar.Width - 1, _sidebar.Height);
+        };
+        _navDivider.BackColor = Theme.LoginSlate200;
+        _contentHost.BackColor = Theme.Workspace;
 
         _statusLabel.AutoSize = false;
         _statusLabel.AutoEllipsis = false;
@@ -112,27 +131,35 @@ public sealed class MainForm : Form
         _statusLabel.TextAlign = ContentAlignment.MiddleCenter;
         _statusLabel.Visible = false;
 
-        _mainGroupButton.Click += (_, _) =>
+        _menuButton.Click += (_, _) =>
         {
-            _mainExpanded = !_mainExpanded;
-            LayoutShell();
-        };
-        _productsGroupButton.Click += (_, _) =>
-        {
-            _productsExpanded = !_productsExpanded;
-            LayoutShell();
+            if (_canOpenPos)
+            {
+                ShowPos();
+            }
         };
         _posButton.Click += (_, _) => ShowPos();
         _productsButton.Click += (_, _) => ShowProducts();
+        _minimizeButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _maximizeButton.Click += (_, _) => ToggleMaximize();
+        _closeButton.Click += (_, _) => Close();
+        _topBar.MouseDown += DragWindow;
+        _brandLabel.MouseDown += DragWindow;
+        _pageTitleLabel.MouseDown += DragWindow;
+        _topBar.DoubleClick += (_, _) => ToggleMaximize();
 
-        _topBar.Controls.Add(_collapseButton);
+        _topBar.Controls.Add(_brandBadge);
         _topBar.Controls.Add(_brandLabel);
         _topBar.Controls.Add(_pageTitleLabel);
-        _topBar.Controls.Add(_userLabel);
-        _topBar.Controls.Add(_branchLabel);
-        _sidebar.Controls.Add(_mainGroupButton);
+        _topBar.Controls.Add(_branchBadge);
+        _branchBadge.Controls.Add(_branchLabel);
+        _branchBadge.Controls.Add(_tenantLabel);
+        _topBar.Controls.Add(_minimizeButton);
+        _topBar.Controls.Add(_maximizeButton);
+        _topBar.Controls.Add(_closeButton);
+        _sidebar.Controls.Add(_menuButton);
+        _sidebar.Controls.Add(_navDivider);
         _sidebar.Controls.Add(_posButton);
-        _sidebar.Controls.Add(_productsGroupButton);
         _sidebar.Controls.Add(_productsButton);
         _contentHost.Controls.Add(_statusLabel);
         Controls.Add(_contentHost);
@@ -236,8 +263,10 @@ public sealed class MainForm : Form
         }
 
         form.BringToFront();
-        StyleItem(_posButton, string.Equals(title, "POS", StringComparison.Ordinal) || string.Equals(title, "Dine Hub", StringComparison.Ordinal));
-        StyleItem(_productsButton, string.Equals(title, "Products", StringComparison.Ordinal));
+        var hubActive = string.Equals(title, "POS", StringComparison.Ordinal) || string.Equals(title, "Dine Hub", StringComparison.Ordinal);
+        _menuButton.Selected = false;
+        _posButton.Selected = hubActive;
+        _productsButton.Selected = string.Equals(title, "Products", StringComparison.Ordinal);
         LayoutShell();
     }
 
@@ -248,21 +277,25 @@ public sealed class MainForm : Form
             return;
         }
 
-        var topHeight = 72;
+        var topHeight = S(60);
         _topBar.SetBounds(0, 0, ClientSize.Width, topHeight);
-        _collapseButton.SetBounds(16, 16, 84, 40);
-        var brandWidth = Math.Max(180, TextRenderer.MeasureText(_brandLabel.Text, _brandLabel.Font).Width + 24);
-        _brandLabel.SetBounds(_collapseButton.Right + 12, 8, brandWidth, 36);
-        _pageTitleLabel.SetBounds(_collapseButton.Right + 12, 42, Math.Max(brandWidth, 140), 22);
+        _brandBadge.SetBounds(S(16), S(12), S(36), S(36));
+        _brandLabel.SetBounds(_brandBadge.Right + S(10), S(10), S(180), S(22));
+        _pageTitleLabel.SetBounds(_brandBadge.Right + S(10), S(32), S(180), S(18));
 
-        var sideWidth = Math.Min(360, Math.Max(220, ClientSize.Width / 4));
-        _branchLabel.SetBounds(ClientSize.Width - sideWidth - 20, 10, sideWidth, 26);
-        _userLabel.SetBounds(ClientSize.Width - sideWidth - 20, 38, sideWidth, 24);
+        _closeButton.SetBounds(ClientSize.Width - S(44), S(16), S(32), S(28));
+        _maximizeButton.SetBounds(_closeButton.Left - S(36), S(16), S(32), S(28));
+        _minimizeButton.SetBounds(_maximizeButton.Left - S(36), S(16), S(32), S(28));
 
-        var sidebarWidth = _sidebarCollapsed ? 120 : 248;
+        var branchWidth = S(220);
+        _branchBadge.SetBounds(_minimizeButton.Left - branchWidth - S(16), S(10), branchWidth, S(40));
+        _branchLabel.SetBounds(S(18), S(4), branchWidth - S(28), S(18));
+        _tenantLabel.SetBounds(S(18), S(20), branchWidth - S(28), S(16));
+
+        var sidebarWidth = S(82);
         _sidebar.SetBounds(0, topHeight, sidebarWidth, ClientSize.Height - topHeight);
         _contentHost.SetBounds(sidebarWidth, topHeight, Math.Max(320, ClientSize.Width - sidebarWidth), ClientSize.Height - topHeight);
-        _statusLabel.SetBounds(24, 24, Math.Max(200, _contentHost.ClientSize.Width - 48), 48);
+        _statusLabel.SetBounds(S(24), S(24), Math.Max(200, _contentHost.ClientSize.Width - S(48)), S(48));
 
         LayoutSidebar();
         _salesForm?.PerformLayout();
@@ -271,41 +304,34 @@ public sealed class MainForm : Form
 
     private void LayoutSidebar()
     {
-        var width = Math.Max(60, _sidebar.ClientSize.Width - 24);
-        var top = 16;
-        _collapseButton.Text = _sidebarCollapsed ? "Open" : "Menu";
-
-        _mainGroupButton.Visible = _canOpenPos && !_sidebarCollapsed;
-        if (_mainGroupButton.Visible)
+        var buttonWidth = S(68);
+        var left = Math.Max(S(6), (_sidebar.ClientSize.Width - buttonWidth) / 2);
+        var top = S(12);
+        _menuButton.Visible = _canOpenPos;
+        if (_menuButton.Visible)
         {
-            _mainGroupButton.SetBounds(12, top, width, 28);
-            top += 32;
+            _menuButton.SetBounds(left, top, buttonWidth, S(58));
+            top += S(64);
         }
 
-        _posButton.Visible = _canOpenPos && (_sidebarCollapsed || _mainExpanded);
+        _navDivider.Visible = _canOpenPos;
+        if (_navDivider.Visible)
+        {
+            _navDivider.SetBounds((_sidebar.ClientSize.Width - S(36)) / 2, top, S(36), 1);
+            top += S(12);
+        }
+
+        _posButton.Visible = _canOpenPos;
         if (_posButton.Visible)
         {
-            _posButton.Text = _sidebarCollapsed
-                ? (SessionContext.IsRestaurant ? "Hub" : "POS")
-                : (SessionContext.IsRestaurant ? "Dine Hub" : "POS");
-            StyleSidebarItem(_posButton);
-            _posButton.SetBounds(12, top, width, 40);
-            top += 48;
+            _posButton.SetBounds(left, top, buttonWidth, S(58));
+            top += S(64);
         }
 
-        _productsGroupButton.Visible = _canOpenProducts && !_sidebarCollapsed;
-        if (_productsGroupButton.Visible)
-        {
-            _productsGroupButton.SetBounds(12, top, width, 28);
-            top += 32;
-        }
-
-        _productsButton.Visible = _canOpenProducts && (_sidebarCollapsed || _productsExpanded);
+        _productsButton.Visible = _canOpenProducts;
         if (_productsButton.Visible)
         {
-            _productsButton.Text = _sidebarCollapsed ? "Prod" : "Products";
-            StyleSidebarItem(_productsButton);
-            _productsButton.SetBounds(12, top, width, 40);
+            _productsButton.SetBounds(left, top, buttonWidth, S(58));
         }
     }
 
@@ -316,69 +342,72 @@ public sealed class MainForm : Form
         _statusLabel.BringToFront();
     }
 
-    private static Button CreateGroupButton(string text)
+    private void ToggleMaximize()
     {
-        var button = new Button
+        WindowState = WindowState == FormWindowState.Maximized
+            ? FormWindowState.Normal
+            : FormWindowState.Maximized;
+    }
+
+    private void DragWindow(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || WindowState == FormWindowState.Maximized)
         {
-            Text = text,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Theme.White,
-            ForeColor = Theme.TextMuted,
-            Font = Theme.LabelFont,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Cursor = Cursors.Hand,
-            Padding = new Padding(8, 0, 8, 0)
-        };
-        button.FlatAppearance.BorderSize = 0;
-        return button;
+            return;
+        }
+
+        ReleaseCapture();
+        SendMessage(Handle, 0xA1, 0x2, 0);
     }
 
-    private static Button CreateItemButton(string text)
+    private void BrandBadge_Paint(object? sender, PaintEventArgs e)
     {
-        var button = new Button
-        {
-            Text = text,
-            FlatStyle = FlatStyle.Flat,
-            Font = Theme.LabelFont,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Cursor = Cursors.Hand,
-            Padding = new Padding(12, 0, 8, 0)
-        };
-        button.FlatAppearance.BorderSize = 0;
-        StyleItem(button, false);
-        return button;
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        e.Graphics.Clear(Theme.White);
+        using var brush = new SolidBrush(Theme.LoginEmerald700);
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, brush, new Rectangle(0, 0, _brandBadge.Width - 1, _brandBadge.Height - 1), S(10));
+        using var font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold);
+        TextRenderer.DrawText(
+            e.Graphics,
+            "SP",
+            font,
+            _brandBadge.ClientRectangle,
+            Theme.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
-    private void StyleSidebarItem(Button button)
+    private void BranchBadge_Paint(object? sender, PaintEventArgs e)
     {
-        button.TextAlign = _sidebarCollapsed ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft;
-        button.Padding = _sidebarCollapsed ? new Padding(4, 0, 4, 0) : new Padding(12, 0, 8, 0);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var fill = new SolidBrush(Theme.EmeraldSoft);
+        using var pen = new Pen(Color.FromArgb(40, Theme.LoginEmerald700));
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, new Rectangle(0, 0, _branchBadge.Width - 1, _branchBadge.Height - 1), S(12));
+        GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, new Rectangle(0, 0, _branchBadge.Width - 1, _branchBadge.Height - 1), S(12));
+        using var dot = new SolidBrush(Theme.LoginEmerald600);
+        e.Graphics.FillEllipse(dot, S(10), (_branchBadge.Height - S(8)) / 2, S(8), S(8));
     }
 
-    private static void StyleItem(Button button, bool selected)
+    private int S(int value)
     {
-        button.BackColor = selected ? Theme.GreenSoft : Theme.White;
-        button.ForeColor = selected ? Theme.GreenDeep : Theme.TextPrimary;
+        return DpiScale.Px(this, value);
     }
 
-    private static void StyleGhostButton(Button button, string text)
-    {
-        button.Text = text;
-        button.FlatStyle = FlatStyle.Flat;
-        button.BackColor = Theme.GreenSoft;
-        button.ForeColor = Theme.GreenDeep;
-        button.Font = Theme.LabelFont;
-        button.Cursor = Cursors.Hand;
-        button.FlatAppearance.BorderSize = 0;
-    }
-
-    private static void ConfigureLabel(Label label, string text, Font font, Color color)
+    private void ConfigureLabel(Label label, string text, Font font, Color color)
     {
         label.Text = text;
         label.Font = font;
         label.ForeColor = color;
         label.AutoSize = false;
-        label.AutoEllipsis = false;
+        label.AutoEllipsis = true;
         label.UseMnemonic = false;
+        label.BackColor = ReferenceEquals(label, _branchLabel) || ReferenceEquals(label, _tenantLabel)
+            ? Theme.EmeraldSoft
+            : Theme.White;
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 }

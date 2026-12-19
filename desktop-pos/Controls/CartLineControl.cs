@@ -9,69 +9,56 @@ public sealed class CartLineControl : Panel
     private readonly Label _qtyLabel;
     private readonly Label _minusButton;
     private readonly Label _plusButton;
-    private readonly Button _removeButton;
 
     public CartLineControl(int productId, string name, decimal quantity, decimal unitPrice)
     {
         ProductId = productId;
-        Height = 104;
-        BackColor = Theme.White;
-        Margin = new Padding(0, 0, 0, 8);
-        Padding = new Padding(10);
+        Height = S(64);
+        BackColor = Theme.LoginSlate100;
+        Margin = new Padding(0, 0, 0, S(8));
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
 
         _nameLabel = new Label
         {
             Text = name,
-            Font = Theme.LabelFont,
-            ForeColor = Theme.TextPrimary,
+            Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
+            ForeColor = Theme.LoginSlate900,
             AutoSize = false,
-            AutoEllipsis = false,
-            UseMnemonic = false
+            AutoEllipsis = true,
+            UseMnemonic = false,
+            BackColor = Color.Transparent
         };
 
         _metaLabel = new Label
         {
-            Text = $"{unitPrice:0.00} x {quantity:0.##} = {(unitPrice * quantity):0.00}",
-            Font = new Font("Segoe UI", 8.5f),
-            ForeColor = Theme.TextMuted,
+            Text = $"{unitPrice:0.00} × {quantity:0.##} = {(unitPrice * quantity):0.00}",
+            Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
+            ForeColor = Theme.LoginEmerald700,
             AutoSize = false,
-            UseMnemonic = false
+            UseMnemonic = false,
+            BackColor = Color.Transparent
         };
 
         _qtyLabel = new Label
         {
             Text = quantity.ToString("0.##"),
             Font = Theme.LabelFont,
-            ForeColor = Theme.TextPrimary,
+            ForeColor = Theme.LoginSlate900,
             TextAlign = ContentAlignment.MiddleCenter,
-            AutoSize = false
+            AutoSize = false,
+            BackColor = Color.Transparent
         };
 
-        _minusButton = CreateQtyButton("-");
-        _plusButton = CreateQtyButton("+");
-        _removeButton = new Button
-        {
-            Text = "Remove",
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Theme.DangerSoft,
-            ForeColor = Theme.Danger,
-            Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
-            Cursor = Cursors.Hand,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Padding = new Padding(0)
-        };
-        _removeButton.FlatAppearance.BorderSize = 0;
-
+        _minusButton = CreateQtyButton("−", false);
+        _plusButton = CreateQtyButton("+", true);
         _minusButton.Click += (_, _) => DecreaseClicked?.Invoke(this, ProductId);
         _plusButton.Click += (_, _) => IncreaseClicked?.Invoke(this, ProductId);
-        _removeButton.Click += (_, _) => RemoveClicked?.Invoke(this, ProductId);
 
         Controls.Add(_nameLabel);
         Controls.Add(_metaLabel);
         Controls.Add(_minusButton);
         Controls.Add(_qtyLabel);
         Controls.Add(_plusButton);
-        Controls.Add(_removeButton);
         Resize += (_, _) => LayoutLine();
         LayoutLine();
     }
@@ -82,46 +69,49 @@ public sealed class CartLineControl : Panel
 
     public event EventHandler<int>? DecreaseClicked;
 
-    public event EventHandler<int>? RemoveClicked;
-
     public void UpdateValues(decimal quantity, decimal unitPrice)
     {
         _qtyLabel.Text = quantity.ToString("0.##");
-        _metaLabel.Text = $"{unitPrice:0.00} x {quantity:0.##} = {(unitPrice * quantity):0.00}";
+        _metaLabel.Text = $"{unitPrice:0.00} × {quantity:0.##} = {(unitPrice * quantity):0.00}";
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var fill = new SolidBrush(Theme.LoginSlate100);
+        using var pen = new Pen(Theme.LoginSlate200);
+        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, bounds, S(12));
+        GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, bounds, S(12));
     }
 
     private void LayoutLine()
     {
-        var width = Math.Max(240, ClientSize.Width);
-        var nameHeight = MeasureWrapped(_nameLabel, width - 20);
-        _nameLabel.SetBounds(10, 8, width - 20, nameHeight);
-        _metaLabel.SetBounds(10, 10 + nameHeight, width - 20, 20);
-        var buttonTop = 34 + nameHeight;
-        Height = Math.Max(112, buttonTop + 38);
-        _minusButton.SetBounds(10, buttonTop, 36, 28);
-        _qtyLabel.SetBounds(48, buttonTop, 36, 28);
-        _plusButton.SetBounds(86, buttonTop, 36, 28);
-        _removeButton.SetBounds(Math.Max(130, width - 108), buttonTop, 96, 28);
+        Height = S(64);
+        var width = Math.Max(S(220), ClientSize.Width);
+        var button = S(28);
+        var top = S(18);
+        _plusButton.SetBounds(width - S(38), top, button, button);
+        _qtyLabel.SetBounds(width - S(66), top, S(26), button);
+        _minusButton.SetBounds(width - S(96), top, button, button);
+        var textWidth = Math.Max(S(80), width - S(112));
+        _nameLabel.SetBounds(S(12), S(10), textWidth, S(22));
+        _metaLabel.SetBounds(S(12), S(32), textWidth, S(20));
     }
 
-    private static int MeasureWrapped(Label label, int width)
+    private int S(int value)
     {
-        var size = TextRenderer.MeasureText(
-            label.Text,
-            label.Font,
-            new Size(Math.Max(40, width), int.MaxValue),
-            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding);
-        return Math.Max(label.Font.Height + 4, size.Height + 4);
+        return DpiScale.Px(this, value);
     }
 
-    private static Label CreateQtyButton(string text)
+    private static Label CreateQtyButton(string text, bool primary)
     {
         return new Label
         {
             Text = text,
-            BackColor = Theme.GreenSoft,
-            ForeColor = Theme.GreenDeep,
-            Font = new Font("Segoe UI Semibold", 14f, FontStyle.Bold),
+            BackColor = primary ? Theme.LoginEmerald700 : Theme.White,
+            ForeColor = primary ? Theme.White : Theme.LoginSlate600,
+            Font = new Font("Segoe UI Semibold", 12f, FontStyle.Bold),
             Cursor = Cursors.Hand,
             TextAlign = ContentAlignment.MiddleCenter,
             AutoSize = false,

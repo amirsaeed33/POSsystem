@@ -7,6 +7,7 @@ public sealed class ModernButton : Button
     private bool _hover;
     private bool _pressed;
     private bool _showTrailingArrow;
+    private bool _showLeadingCheck;
     private Color _fillColor = Theme.GreenButton;
     private Color _hoverColor = Theme.GreenButtonHover;
     private Color _pressedColor = Theme.GreenButtonPressed;
@@ -34,6 +35,17 @@ public sealed class ModernButton : Button
         set
         {
             _showTrailingArrow = value;
+            Invalidate();
+        }
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowLeadingCheck
+    {
+        get => _showLeadingCheck;
+        set
+        {
+            _showLeadingCheck = value;
             Invalidate();
         }
     }
@@ -134,6 +146,26 @@ public sealed class ModernButton : Button
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
         using var brush = new SolidBrush(fillColor);
         GraphicsHelper.FillRoundedRectangle(pevent.Graphics, brush, bounds, _cornerRadius);
+
+        if (_showLeadingCheck && Enabled)
+        {
+            var checkTextSize = TextRenderer.MeasureText(Text, Font);
+            var iconSize = Math.Max(14, Height / 3);
+            var checkContentWidth = checkTextSize.Width + iconSize + 8;
+            var checkLeft = Math.Max(8, (Width - checkContentWidth) / 2);
+            GraphicsHelper.DrawCheckIcon(
+                pevent.Graphics,
+                new Rectangle(checkLeft, (Height - iconSize) / 2, iconSize, iconSize),
+                Theme.White);
+            TextRenderer.DrawText(
+                pevent.Graphics,
+                Text,
+                Font,
+                new Rectangle(checkLeft + iconSize + 6, 0, checkTextSize.Width + 4, Height),
+                Theme.White,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            return;
+        }
 
         if (!_showTrailingArrow || !Enabled)
         {

@@ -120,4 +120,91 @@ public static class GraphicsHelper
         graphics.DrawLine(pen, bounds.Right - 4, bounds.Y + 8, bounds.X + bounds.Width / 2, bounds.Y + 3);
         graphics.DrawRectangle(pen, bounds.X + bounds.Width / 2 - 3, bounds.Bottom - 10, 6, 7);
     }
+
+    public static void DrawMenuIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var left = bounds.X + 2;
+        var right = bounds.Right - 2;
+        graphics.DrawLine(pen, left, bounds.Y + 5, right, bounds.Y + 5);
+        graphics.DrawLine(pen, left, bounds.Y + bounds.Height / 2, right, bounds.Y + bounds.Height / 2);
+        graphics.DrawLine(pen, left, bounds.Bottom - 5, bounds.X + bounds.Width / 2 + 2, bounds.Bottom - 5);
+    }
+
+    public static void DrawGridIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.7f);
+        var gap = 3;
+        var size = (Math.Min(bounds.Width, bounds.Height) - gap) / 2;
+        graphics.DrawRectangle(pen, bounds.X, bounds.Y, size, size);
+        graphics.DrawRectangle(pen, bounds.X + size + gap, bounds.Y, size, size);
+        graphics.DrawRectangle(pen, bounds.X, bounds.Y + size + gap, size, size);
+        graphics.DrawRectangle(pen, bounds.X + size + gap, bounds.Y + size + gap, size, size);
+    }
+
+    public static void DrawBoxIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.6f) { LineJoin = LineJoin.Round };
+        var midX = bounds.X + bounds.Width / 2;
+        graphics.DrawLine(pen, bounds.X + 2, bounds.Y + 6, midX, bounds.Y + 2);
+        graphics.DrawLine(pen, bounds.Right - 2, bounds.Y + 6, midX, bounds.Y + 2);
+        graphics.DrawLine(pen, bounds.X + 2, bounds.Y + 6, bounds.X + 2, bounds.Bottom - 4);
+        graphics.DrawLine(pen, bounds.Right - 2, bounds.Y + 6, bounds.Right - 2, bounds.Bottom - 4);
+        graphics.DrawLine(pen, bounds.X + 2, bounds.Bottom - 4, midX, bounds.Bottom - 1);
+        graphics.DrawLine(pen, bounds.Right - 2, bounds.Bottom - 4, midX, bounds.Bottom - 1);
+        graphics.DrawLine(pen, midX, bounds.Y + 2, midX, bounds.Bottom - 1);
+        graphics.DrawLine(pen, bounds.X + 2, bounds.Y + 6, midX, bounds.Y + 10);
+        graphics.DrawLine(pen, bounds.Right - 2, bounds.Y + 6, midX, bounds.Y + 10);
+    }
+
+    public static void DrawSearchIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        graphics.DrawEllipse(pen, bounds.X + 1, bounds.Y + 1, bounds.Width - 7, bounds.Height - 7);
+        graphics.DrawLine(pen, bounds.Right - 6, bounds.Bottom - 6, bounds.Right - 1, bounds.Bottom - 1);
+    }
+
+    public static void DrawCartIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        graphics.DrawLine(pen, bounds.X + 1, bounds.Y + 3, bounds.X + 5, bounds.Y + 3);
+        graphics.DrawLine(pen, bounds.X + 5, bounds.Y + 3, bounds.X + 8, bounds.Bottom - 8);
+        graphics.DrawLine(pen, bounds.X + 8, bounds.Bottom - 8, bounds.Right - 3, bounds.Bottom - 8);
+        graphics.DrawLine(pen, bounds.X + 7, bounds.Y + 7, bounds.Right - 2, bounds.Y + 7);
+        graphics.DrawLine(pen, bounds.Right - 2, bounds.Y + 7, bounds.Right - 5, bounds.Bottom - 8);
+        graphics.DrawEllipse(pen, bounds.X + 8, bounds.Bottom - 6, 4, 4);
+        graphics.DrawEllipse(pen, bounds.Right - 9, bounds.Bottom - 6, 4, 4);
+    }
+
+    public static void DrawBookIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 1.6f) { LineJoin = LineJoin.Round };
+        var mid = bounds.X + bounds.Width / 2;
+        graphics.DrawLine(pen, mid, bounds.Y + 3, mid, bounds.Bottom - 2);
+        graphics.DrawLines(pen, new[]
+        {
+            new Point(mid, bounds.Y + 4),
+            new Point(bounds.X + 2, bounds.Y + 2),
+            new Point(bounds.X + 2, bounds.Bottom - 4),
+            new Point(mid, bounds.Bottom - 2)
+        });
+        graphics.DrawLines(pen, new[]
+        {
+            new Point(mid, bounds.Y + 4),
+            new Point(bounds.Right - 2, bounds.Y + 2),
+            new Point(bounds.Right - 2, bounds.Bottom - 4),
+            new Point(mid, bounds.Bottom - 2)
+        });
+    }
+
+    public static void DrawCheckIcon(Graphics graphics, Rectangle bounds, Color color)
+    {
+        using var pen = new Pen(color, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        graphics.DrawLines(pen, new[]
+        {
+            new Point(bounds.X + 2, bounds.Y + bounds.Height / 2),
+            new Point(bounds.X + bounds.Width / 2 - 1, bounds.Bottom - 3),
+            new Point(bounds.Right - 2, bounds.Y + 3)
+        });
+    }
 }
