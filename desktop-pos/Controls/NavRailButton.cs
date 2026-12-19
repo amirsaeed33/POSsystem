@@ -14,7 +14,7 @@ public sealed class NavRailButton : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         Cursor = Cursors.Hand;
         TabStop = false;
-        Size = new Size(68, 58);
+        Size = new Size(156, 42);
     }
 
     public NavIcon Icon { get; }
@@ -54,17 +54,24 @@ public sealed class NavRailButton : Control
             : _hover
                 ? Theme.LoginSlate100
                 : Theme.White;
-        var fore = _selected ? Theme.LoginEmerald800 : Theme.LoginSlate500;
+        var fore = _selected ? Theme.LoginEmerald800 : Theme.LoginSlate600;
         using var brush = new SolidBrush(fill);
-        GraphicsHelper.FillRoundedRectangle(e.Graphics, brush, new Rectangle(0, 0, Width - 1, Height - 1), 12);
+        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, brush, bounds, S(10));
 
         if (_selected)
         {
             using var bar = new SolidBrush(Theme.LoginEmerald700);
-            GraphicsHelper.FillRoundedRectangle(e.Graphics, bar, new Rectangle(0, Height / 2 - 14, 4, 28), 2);
+            var barHeight = S(18);
+            GraphicsHelper.FillRoundedRectangle(
+                e.Graphics,
+                bar,
+                new Rectangle(S(4), (Height - barHeight) / 2, S(3), barHeight),
+                S(2));
         }
 
-        var iconBounds = new Rectangle((Width - 20) / 2, 8, 20, 20);
+        var iconSize = S(18);
+        var iconBounds = new Rectangle(S(14), (Height - iconSize) / 2, iconSize, iconSize);
         switch (Icon)
         {
             case NavIcon.Menu:
@@ -78,14 +85,19 @@ public sealed class NavRailButton : Control
                 break;
         }
 
-        using var font = new Font("Segoe UI Semibold", 8f, _selected ? FontStyle.Bold : FontStyle.Regular);
+        using var font = new Font("Segoe UI Semibold", 9.5f, _selected ? FontStyle.Bold : FontStyle.Regular);
         TextRenderer.DrawText(
             e.Graphics,
             Text,
             font,
-            new Rectangle(2, 30, Width - 4, 22),
+            new Rectangle(S(40), 0, Math.Max(S(40), Width - S(48)), Height),
             fore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+
+    private int S(int value)
+    {
+        return DpiScale.Px(this, value);
     }
 
     public enum NavIcon

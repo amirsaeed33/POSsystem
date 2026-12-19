@@ -21,7 +21,7 @@ public sealed class ProductCard : Panel
     {
         _product = product;
         Margin = new Padding(5);
-        BackColor = Theme.White;
+        BackColor = Theme.Workspace;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
 
@@ -31,9 +31,11 @@ public sealed class ProductCard : Panel
             BackColor = Theme.EmeraldSoft,
             Visible = false
         };
+        _imageBox.Resize += (_, _) => ApplyRoundedRegion(_imageBox, S(10));
 
-        _placeholder = new Panel { BackColor = Theme.EmeraldSoft };
+        _placeholder = new Panel { BackColor = Theme.White };
         _placeholder.Paint += Placeholder_Paint;
+        _placeholder.Resize += (_, _) => ApplyRoundedRegion(_placeholder, S(10));
 
         _tagLabel = new Label
         {
@@ -186,16 +188,19 @@ public sealed class ProductCard : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        e.Graphics.Clear(Parent?.BackColor ?? Theme.Workspace);
         using var fill = new SolidBrush(Theme.White);
-        using var pen = new Pen(_hover ? Theme.LoginEmerald600 : Theme.LoginSlate200);
+        using var pen = new Pen(_hover ? Theme.LoginEmerald600 : Theme.LoginSlate200, 1.2f);
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-        GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, bounds, S(12));
-        GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, bounds, S(12));
+        var radius = S(16);
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, bounds, radius);
+        GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, bounds, radius);
     }
 
     protected override void OnResize(EventArgs eventargs)
     {
         base.OnResize(eventargs);
+        ApplyRoundedRegion(this, S(16));
         LayoutCard();
     }
 
@@ -233,6 +238,8 @@ public sealed class ProductCard : Panel
         _stockLabel.SetBounds(Width - pad - stockWidth, priceTop + S(1), stockWidth, S(18));
         ApplyStockRegion();
         _qtyBadge.SetBounds(Width - S(30), S(6), S(22), S(20));
+        ApplyRoundedRegion(_placeholder, S(10));
+        ApplyRoundedRegion(_imageBox, S(10));
         _placeholder.SendToBack();
         _imageBox.SendToBack();
         _tagLabel.BringToFront();
@@ -245,7 +252,13 @@ public sealed class ProductCard : Panel
     private void Placeholder_Paint(object? sender, PaintEventArgs e)
     {
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        e.Graphics.Clear(Theme.EmeraldSoft);
+        e.Graphics.Clear(Theme.White);
+        using var fill = new SolidBrush(Theme.EmeraldSoft);
+        GraphicsHelper.FillRoundedRectangle(
+            e.Graphics,
+            fill,
+            new Rectangle(0, 0, _placeholder.Width - 1, _placeholder.Height - 1),
+            S(10));
         var iconSize = S(22);
         var iconTop = Math.Max(S(6), (_placeholder.Height - S(18) - iconSize) / 2);
         var icon = new Rectangle((_placeholder.Width - iconSize) / 2, iconTop, iconSize, iconSize);
@@ -254,14 +267,19 @@ public sealed class ProductCard : Panel
 
     private void ApplyStockRegion()
     {
-        if (_stockLabel.Width <= 0 || _stockLabel.Height <= 0)
+        ApplyRoundedRegion(_stockLabel, Math.Max(1, _stockLabel.Height / 2));
+    }
+
+    private static void ApplyRoundedRegion(Control control, int radius)
+    {
+        if (control.Width <= 1 || control.Height <= 1)
         {
             return;
         }
 
-        using var path = GraphicsHelper.CreateRoundedRectangle(new Rectangle(0, 0, _stockLabel.Width, _stockLabel.Height), _stockLabel.Height / 2);
-        _stockLabel.Region?.Dispose();
-        _stockLabel.Region = new Region(path);
+        using var path = GraphicsHelper.CreateRoundedRectangle(new Rectangle(0, 0, control.Width, control.Height), radius);
+        control.Region?.Dispose();
+        control.Region = new Region(path);
     }
 
     private void SetHover(bool hover)
