@@ -8,6 +8,14 @@ public sealed class PermissionService
     public const string PagesProductsCreate = "Pages.Products.Create";
     public const string PagesProductsEdit = "Pages.Products.Edit";
     public const string PagesProductsDelete = "Pages.Products.Delete";
+    public const string PagesPos = "Pages.Pos";
+    public const string PagesDiningTables = "Pages.DiningTables";
+    public const string PagesSales = "Pages.Sales";
+
+    public static bool CanOpenPos()
+    {
+        return IsGranted(PagesPos) || IsGranted(PagesDiningTables) || IsGranted(PagesSales);
+    }
 
     private static readonly HashSet<string> Granted = new(StringComparer.OrdinalIgnoreCase);
     private static bool _loaded;

@@ -305,8 +305,8 @@ public sealed class LoginForm : Form
         }
 
         Hide();
-        using var salesForm = new SalesForm();
-        salesForm.ShowDialog();
+        using var mainForm = new MainForm();
+        mainForm.ShowDialog();
         Close();
     }
 

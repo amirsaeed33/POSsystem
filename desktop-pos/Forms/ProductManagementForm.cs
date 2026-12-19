@@ -15,7 +15,6 @@ public sealed class ProductManagementForm : Form
     private readonly Label _titleLabel;
     private readonly Label _userLabel;
     private readonly Label _branchLabel;
-    private readonly Button _backButton;
     private readonly Panel _toolbar;
     private readonly Label _searchLabel;
     private readonly TextBox _searchBox;
@@ -44,6 +43,7 @@ public sealed class ProductManagementForm : Form
     private bool _busy;
     private bool _lookupsReady;
     private bool _suppressFilter;
+    private bool _embedded;
 
     public ProductManagementForm()
     {
@@ -56,7 +56,6 @@ public sealed class ProductManagementForm : Form
         _titleLabel = new Label();
         _userLabel = new Label();
         _branchLabel = new Label();
-        _backButton = new Button();
         _toolbar = new Panel();
         _searchLabel = new Label();
         _searchBox = new TextBox();
@@ -110,6 +109,22 @@ public sealed class ProductManagementForm : Form
         WindowState = FormWindowState.Maximized;
     }
 
+    public void PrepareForShell()
+    {
+        _embedded = true;
+        TopLevel = false;
+        FormBorderStyle = FormBorderStyle.None;
+        WindowState = FormWindowState.Normal;
+        MinimumSize = Size.Empty;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        ControlBox = false;
+        ShowInTaskbar = false;
+        Dock = DockStyle.Fill;
+        _topBar.Visible = false;
+        LayoutProducts();
+    }
+
     private void BuildLayout()
     {
         _topBar.BackColor = Theme.White;
@@ -119,9 +134,6 @@ public sealed class ProductManagementForm : Form
         ConfigureLabel(_branchLabel, SessionContext.BranchName ?? "No branch", Theme.LabelFont, Theme.GreenButton);
         _userLabel.TextAlign = ContentAlignment.MiddleRight;
         _branchLabel.TextAlign = ContentAlignment.MiddleRight;
-
-        StyleGhostButton(_backButton, "Back to Sales");
-        _backButton.Click += (_, _) => Close();
 
         _toolbar.BackColor = Theme.Surface;
         ConfigureLabel(_searchLabel, "Search name or barcode", Theme.LabelFont, Theme.TextMuted);
@@ -157,7 +169,6 @@ public sealed class ProductManagementForm : Form
         _topBar.Controls.Add(_titleLabel);
         _topBar.Controls.Add(_userLabel);
         _topBar.Controls.Add(_branchLabel);
-        _topBar.Controls.Add(_backButton);
         _toolbar.Controls.Add(_searchLabel);
         _toolbar.Controls.Add(_searchBox);
         _toolbar.Controls.Add(_categoryCombo);
@@ -240,17 +251,18 @@ public sealed class ProductManagementForm : Form
             return;
         }
 
-        var topHeight = 78;
-        _topBar.SetBounds(0, 0, ClientSize.Width, topHeight);
-        var brandWidth = Math.Max(220, TextRenderer.MeasureText(_brandLabel.Text, _brandLabel.Font).Width + 24);
-        _brandLabel.SetBounds(20, 8, brandWidth, 36);
-        _titleLabel.SetBounds(20, 46, Math.Max(brandWidth, 120), 22);
-        _backButton.SetBounds(_brandLabel.Right + 16, 20, 150, 38);
-
-        var leftUsed = _backButton.Right + 20;
-        var sideWidth = Math.Min(340, Math.Max(220, ClientSize.Width - leftUsed - 40));
-        _branchLabel.SetBounds(ClientSize.Width - sideWidth - 20, 12, sideWidth, 26);
-        _userLabel.SetBounds(ClientSize.Width - sideWidth - 20, 40, sideWidth, 26);
+        var topHeight = _embedded ? 0 : 78;
+        _topBar.Visible = !_embedded;
+        if (!_embedded)
+        {
+            _topBar.SetBounds(0, 0, ClientSize.Width, topHeight);
+            var brandWidth = Math.Max(220, TextRenderer.MeasureText(_brandLabel.Text, _brandLabel.Font).Width + 24);
+            _brandLabel.SetBounds(20, 8, brandWidth, 36);
+            _titleLabel.SetBounds(20, 46, Math.Max(brandWidth, 120), 22);
+            var sideWidth = Math.Min(340, Math.Max(220, ClientSize.Width - brandWidth - 60));
+            _branchLabel.SetBounds(ClientSize.Width - sideWidth - 20, 12, sideWidth, 26);
+            _userLabel.SetBounds(ClientSize.Width - sideWidth - 20, 40, sideWidth, 26);
+        }
 
         var toolbarHeight = 128;
         _toolbar.SetBounds(0, topHeight, ClientSize.Width, toolbarHeight);
@@ -531,7 +543,7 @@ public sealed class ProductManagementForm : Form
         }
 
         using var dialog = new ProductEditForm(_productService, _categories, _brands, _units, existing);
-        if (dialog.ShowDialog(this) == DialogResult.OK)
+        if (dialog.ShowDialog(FindForm() ?? this) == DialogResult.OK)
         {
             await LoadProductsAsync();
         }
@@ -552,7 +564,7 @@ public sealed class ProductManagementForm : Form
         }
 
         var confirm = MessageBox.Show(
-            this,
+            FindForm() ?? this,
             $"Delete {product.Name}? This cannot be undone.",
             "Delete product",
             MessageBoxButtons.YesNo,
