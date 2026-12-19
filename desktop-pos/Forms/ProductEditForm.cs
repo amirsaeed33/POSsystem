@@ -82,7 +82,7 @@ public sealed class ProductEditForm : Form
 
     private void InitializeForm()
     {
-        Text = _isCreate ? "Add product" : "Edit product";
+        Text = _isCreate ? "Add New Product" : "Edit Product";
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
@@ -106,7 +106,7 @@ public sealed class ProductEditForm : Form
         _scrollPanel.BackColor = Theme.Surface;
         _scrollPanel.Padding = new Padding(24);
 
-        ConfigureLabel(_titleLabel, _isCreate ? "Add product" : "Edit product", Theme.HeadingFont, Theme.TextPrimary);
+        ConfigureLabel(_titleLabel, _isCreate ? "Add New Product" : "Edit Product", Theme.HeadingFont, Theme.TextPrimary);
         _imagePreview.SizeMode = PictureBoxSizeMode.Zoom;
         _imagePreview.BackColor = Theme.GreenSoft;
         _imagePreview.BorderStyle = BorderStyle.FixedSingle;
@@ -122,7 +122,7 @@ public sealed class ProductEditForm : Form
         _progressBar.Style = ProgressBarStyle.Marquee;
         _progressBar.Visible = false;
 
-        _saveButton.Text = _isCreate ? "Create product" : "Save changes";
+        _saveButton.Text = _isCreate ? "Save Product" : "Update Product";
         _saveButton.Click += async (_, _) => await SaveAsync();
 
         _cancelButton.Text = "Cancel";

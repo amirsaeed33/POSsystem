@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Reflection;
 using desktop_pos.Controls;
 using desktop_pos.Helpers;
 using desktop_pos.Models;
@@ -15,35 +17,47 @@ public sealed class ProductManagementForm : Form
     private readonly Label _titleLabel;
     private readonly Label _userLabel;
     private readonly Label _branchLabel;
-    private readonly Panel _toolbar;
-    private readonly Label _searchLabel;
+    private readonly Panel _toolbarCard;
+    private readonly Panel _searchHost;
     private readonly TextBox _searchBox;
+    private readonly Button _clearSearchButton;
     private readonly ComboBox _categoryCombo;
     private readonly ComboBox _brandCombo;
     private readonly ComboBox _unitCombo;
     private readonly ModernButton _addButton;
+    private readonly Panel _tableCard;
     private readonly DataGridView _grid;
+    private readonly Panel _emptyPanel;
     private readonly Panel _pager;
     private readonly Button _prevButton;
     private readonly Button _nextButton;
     private readonly Label _pageLabel;
+    private readonly Label _pageSizeLabel;
     private readonly ComboBox _pageSizeCombo;
     private readonly Label _statusLabel;
     private readonly ProgressBar _progressBar;
     private readonly System.Windows.Forms.Timer _searchTimer;
+    private readonly ContextMenuStrip _actionMenu;
     private readonly List<CategoryLookupDto> _categories = new();
     private readonly List<BrandLookupDto> _brands = new();
     private readonly List<UnitLookupDto> _units = new();
     private readonly List<ProductDto> _products = new();
-    private readonly Image _placeholderImage;
+    private readonly Dictionary<int, Image> _rowImages = new();
     private int _skipCount;
     private int _pageSize = 20;
     private int _totalCount;
     private int _loadId;
+    private int _hoverRow = -1;
     private bool _busy;
     private bool _lookupsReady;
+    private bool _hasLoaded;
     private bool _suppressFilter;
     private bool _embedded;
+    private bool _searchFocused;
+    private bool _canEdit;
+    private bool _canDelete;
+
+    public event EventHandler<int>? CatalogCountChanged;
 
     public ProductManagementForm()
     {
@@ -56,23 +70,33 @@ public sealed class ProductManagementForm : Form
         _titleLabel = new Label();
         _userLabel = new Label();
         _branchLabel = new Label();
-        _toolbar = new Panel();
-        _searchLabel = new Label();
+        _toolbarCard = new CardPanel();
+        _searchHost = new Panel();
         _searchBox = new TextBox();
+        _clearSearchButton = new Button();
         _categoryCombo = CreateFilterCombo();
         _brandCombo = CreateFilterCombo();
         _unitCombo = CreateFilterCombo();
         _addButton = new ModernButton();
+        _tableCard = new CardPanel();
         _grid = new DataGridView();
+        _emptyPanel = new Panel();
         _pager = new Panel();
         _prevButton = new Button();
         _nextButton = new Button();
         _pageLabel = new Label();
+        _pageSizeLabel = new Label();
         _pageSizeCombo = CreateFilterCombo();
         _statusLabel = new Label();
         _progressBar = new ProgressBar();
         _searchTimer = new System.Windows.Forms.Timer { Interval = 320 };
-        _placeholderImage = CreatePlaceholderImage();
+        _actionMenu = new ContextMenuStrip
+        {
+            ShowImageMargin = false,
+            Font = new Font("Segoe UI", 9.5f),
+            BackColor = Theme.White,
+            ForeColor = Theme.LoginSlate900
+        };
 
         InitializeForm();
         BuildLayout();
@@ -83,8 +107,8 @@ public sealed class ProductManagementForm : Form
     {
         _searchTimer.Stop();
         _searchTimer.Dispose();
+        _actionMenu.Dispose();
         ClearGridImages();
-        _placeholderImage.Dispose();
         _apiClient.Dispose();
         base.OnFormClosed(e);
     }
@@ -100,10 +124,10 @@ public sealed class ProductManagementForm : Form
         Text = "SmartPos Products";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(7F, 15F);
-        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleMode = AutoScaleMode.None;
         MinimumSize = new Size(1100, 720);
         ClientSize = new Size(1280, 800);
-        BackColor = Theme.Surface;
+        BackColor = Theme.Canvas;
         Font = Theme.BodyFont;
         DoubleBuffered = true;
         WindowState = FormWindowState.Maximized;
@@ -129,33 +153,63 @@ public sealed class ProductManagementForm : Form
     {
         _topBar.BackColor = Theme.White;
         ConfigureLabel(_brandLabel, "SmartPos", Theme.HeadingFont, Theme.TextPrimary);
-        ConfigureLabel(_titleLabel, "Products", Theme.LabelFont, Theme.GreenButton);
+        ConfigureLabel(_titleLabel, "Products", Theme.LabelFont, Theme.LoginEmerald700);
         ConfigureLabel(_userLabel, SessionContext.DisplayName ?? SessionContext.UserName ?? "Signed in", Theme.BodyFont, Theme.TextMuted);
-        ConfigureLabel(_branchLabel, SessionContext.BranchName ?? "No branch", Theme.LabelFont, Theme.GreenButton);
+        ConfigureLabel(_branchLabel, SessionContext.BranchName ?? "No branch", Theme.LabelFont, Theme.LoginEmerald700);
         _userLabel.TextAlign = ContentAlignment.MiddleRight;
         _branchLabel.TextAlign = ContentAlignment.MiddleRight;
 
-        _toolbar.BackColor = Theme.Surface;
-        ConfigureLabel(_searchLabel, "Search name or barcode", Theme.LabelFont, Theme.TextMuted);
-        _searchBox.Font = Theme.BodyFont;
+        _toolbarCard.BackColor = Theme.White;
+        _searchHost.BackColor = Theme.White;
+        _searchHost.Paint += SearchHost_Paint;
+        _searchBox.BorderStyle = BorderStyle.None;
+        _searchBox.Font = new Font("Segoe UI", 10f);
+        _searchBox.ForeColor = Theme.LoginSlate900;
+        _searchBox.BackColor = Color.FromArgb(248, 250, 252);
         _searchBox.PlaceholderText = "Search name or barcode";
-        _searchBox.BorderStyle = BorderStyle.FixedSingle;
+        _clearSearchButton.Text = "Clear";
+        _clearSearchButton.FlatStyle = FlatStyle.Flat;
+        _clearSearchButton.FlatAppearance.BorderSize = 0;
+        _clearSearchButton.BackColor = Color.FromArgb(248, 250, 252);
+        _clearSearchButton.ForeColor = Theme.LoginSlate500;
+        _clearSearchButton.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
+        _clearSearchButton.Cursor = Cursors.Hand;
+        _clearSearchButton.Visible = false;
+        _clearSearchButton.TabStop = false;
 
         _addButton.Text = "Add Product";
+        _addButton.ShowLeadingPlus = true;
+        _addButton.FillColor = Theme.LoginEmerald700;
+        _addButton.HoverColor = Theme.LoginEmerald800;
+        _addButton.PressedColor = Theme.LoginEmerald900;
+        _addButton.CornerRadius = 12;
+        _addButton.Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold);
         _addButton.Visible = false;
 
         StyleGrid();
 
+        _emptyPanel.BackColor = Theme.White;
+        _emptyPanel.Visible = false;
+        _emptyPanel.Paint += EmptyPanel_Paint;
+
+        _tableCard.BackColor = Theme.White;
         _pager.BackColor = Theme.White;
-        StyleGhostButton(_prevButton, "Previous");
-        StyleGhostButton(_nextButton, "Next");
-        ConfigureLabel(_pageLabel, "Page 1 of 1", Theme.BodyFont, Theme.TextPrimary);
-        _pageLabel.TextAlign = ContentAlignment.MiddleCenter;
-        _pageSizeCombo.Items.AddRange(new object[] { "10", "20", "50" });
+        _pager.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.LoginSlate200);
+            e.Graphics.DrawLine(pen, 0, 0, _pager.Width, 0);
+        };
+        StylePagerButton(_prevButton, "Previous", false);
+        StylePagerButton(_nextButton, "Next", true);
+        ConfigureLabel(_pageLabel, "Page 1 of 1 • 0 products", new Font("Segoe UI", 9.5f), Theme.LoginSlate500);
+        _pageLabel.TextAlign = ContentAlignment.MiddleLeft;
+        ConfigureLabel(_pageSizeLabel, "Rows per page", new Font("Segoe UI", 9f), Theme.LoginSlate500);
+        _pageSizeLabel.TextAlign = ContentAlignment.MiddleLeft;
+        _pageSizeCombo.Items.AddRange(new object[] { "20", "50", "100" });
         _pageSizeCombo.SelectedItem = "20";
 
         _statusLabel.AutoSize = false;
-        _statusLabel.AutoEllipsis = false;
+        _statusLabel.AutoEllipsis = true;
         _statusLabel.UseMnemonic = false;
         _statusLabel.Font = Theme.BodyFont;
         _statusLabel.ForeColor = Theme.Danger;
@@ -169,19 +223,23 @@ public sealed class ProductManagementForm : Form
         _topBar.Controls.Add(_titleLabel);
         _topBar.Controls.Add(_userLabel);
         _topBar.Controls.Add(_branchLabel);
-        _toolbar.Controls.Add(_searchLabel);
-        _toolbar.Controls.Add(_searchBox);
-        _toolbar.Controls.Add(_categoryCombo);
-        _toolbar.Controls.Add(_brandCombo);
-        _toolbar.Controls.Add(_unitCombo);
-        _toolbar.Controls.Add(_addButton);
+        _searchHost.Controls.Add(_searchBox);
+        _searchHost.Controls.Add(_clearSearchButton);
+        _toolbarCard.Controls.Add(_searchHost);
+        _toolbarCard.Controls.Add(_addButton);
+        _toolbarCard.Controls.Add(_categoryCombo);
+        _toolbarCard.Controls.Add(_brandCombo);
+        _toolbarCard.Controls.Add(_unitCombo);
         _pager.Controls.Add(_prevButton);
         _pager.Controls.Add(_nextButton);
         _pager.Controls.Add(_pageLabel);
+        _pager.Controls.Add(_pageSizeLabel);
         _pager.Controls.Add(_pageSizeCombo);
-        Controls.Add(_grid);
-        Controls.Add(_toolbar);
-        Controls.Add(_pager);
+        _tableCard.Controls.Add(_grid);
+        _tableCard.Controls.Add(_emptyPanel);
+        _tableCard.Controls.Add(_pager);
+        Controls.Add(_tableCard);
+        Controls.Add(_toolbarCard);
         Controls.Add(_statusLabel);
         Controls.Add(_progressBar);
         Controls.Add(_topBar);
@@ -197,8 +255,26 @@ public sealed class ProductManagementForm : Form
         };
         _searchBox.TextChanged += (_, _) =>
         {
+            _clearSearchButton.Visible = _searchBox.Text.Length > 0;
+            LayoutSearchInner();
             _searchTimer.Stop();
             _searchTimer.Start();
+        };
+        _searchBox.GotFocus += (_, _) =>
+        {
+            _searchFocused = true;
+            _searchHost.Invalidate();
+        };
+        _searchBox.LostFocus += (_, _) =>
+        {
+            _searchFocused = false;
+            _searchHost.Invalidate();
+        };
+        _searchHost.Click += (_, _) => _searchBox.Focus();
+        _clearSearchButton.Click += (_, _) =>
+        {
+            _searchBox.Clear();
+            _searchBox.Focus();
         };
         _searchTimer.Tick += async (_, _) =>
         {
@@ -234,14 +310,18 @@ public sealed class ProductManagementForm : Form
             }
         };
         _addButton.Click += async (_, _) => await OpenEditorAsync(null);
-        _grid.CellContentClick += async (_, e) => await HandleGridActionAsync(e);
+        _grid.CellMouseClick += async (_, e) => await HandleGridActionAsync(e);
         _grid.CellDoubleClick += async (_, e) =>
         {
-            if (e.RowIndex >= 0)
+            if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && _grid.Columns[e.ColumnIndex].Name != "Actions")
             {
                 await OpenEditorAsync(GetProductAt(e.RowIndex));
             }
         };
+        _grid.CellMouseEnter += (_, e) => SetHoverRow(e.RowIndex);
+        _grid.CellMouseLeave += (_, _) => SetHoverRow(-1);
+        _grid.MouseLeave += (_, _) => SetHoverRow(-1);
+        _grid.CellPainting += Grid_CellPainting;
     }
 
     private void LayoutProducts()
@@ -251,54 +331,87 @@ public sealed class ProductManagementForm : Form
             return;
         }
 
-        var topHeight = _embedded ? 0 : 78;
+        var topHeight = _embedded ? 0 : S(72);
         _topBar.Visible = !_embedded;
         if (!_embedded)
         {
             _topBar.SetBounds(0, 0, ClientSize.Width, topHeight);
-            var brandWidth = Math.Max(220, TextRenderer.MeasureText(_brandLabel.Text, _brandLabel.Font).Width + 24);
-            _brandLabel.SetBounds(20, 8, brandWidth, 36);
-            _titleLabel.SetBounds(20, 46, Math.Max(brandWidth, 120), 22);
-            var sideWidth = Math.Min(340, Math.Max(220, ClientSize.Width - brandWidth - 60));
-            _branchLabel.SetBounds(ClientSize.Width - sideWidth - 20, 12, sideWidth, 26);
-            _userLabel.SetBounds(ClientSize.Width - sideWidth - 20, 40, sideWidth, 26);
+            var brandWidth = Math.Max(S(180), TextRenderer.MeasureText(_brandLabel.Text, _brandLabel.Font).Width + S(16));
+            _brandLabel.SetBounds(S(20), S(8), brandWidth, S(32));
+            _titleLabel.SetBounds(S(20), S(40), Math.Max(brandWidth, S(120)), S(22));
+            var sideWidth = Math.Min(S(340), Math.Max(S(220), ClientSize.Width - brandWidth - S(60)));
+            _branchLabel.SetBounds(ClientSize.Width - sideWidth - S(20), S(12), sideWidth, S(24));
+            _userLabel.SetBounds(ClientSize.Width - sideWidth - S(20), S(38), sideWidth, S(24));
         }
 
-        var toolbarHeight = 128;
-        _toolbar.SetBounds(0, topHeight, ClientSize.Width, toolbarHeight);
-        var addWidth = 168;
-        var searchWidth = Math.Max(260, ClientSize.Width - 56 - (_addButton.Visible ? addWidth + 16 : 0));
-        _searchLabel.SetBounds(20, 8, Math.Max(240, searchWidth), 22);
-        _searchBox.SetBounds(20, 34, searchWidth, 34);
-        _addButton.SetBounds(ClientSize.Width - addWidth - 20, 28, addWidth, 44);
+        var pad = S(20);
+        var toolbarHeight = S(118);
+        _toolbarCard.SetBounds(pad, topHeight + S(16), Math.Max(S(320), ClientSize.Width - (pad * 2)), toolbarHeight);
 
-        var filterTop = 78;
-        var filterGap = 10;
-        var filterWidth = Math.Max(160, (ClientSize.Width - 40 - (filterGap * 2)) / 3);
-        _categoryCombo.SetBounds(20, filterTop, filterWidth, 34);
-        _brandCombo.SetBounds(20 + filterWidth + filterGap, filterTop, filterWidth, 34);
-        _unitCombo.SetBounds(20 + ((filterWidth + filterGap) * 2), filterTop, filterWidth, 34);
+        var addWidth = S(148);
+        var innerPad = S(14);
+        var searchWidth = Math.Max(S(220), _toolbarCard.ClientSize.Width - (innerPad * 2) - (_addButton.Visible ? addWidth + S(12) : 0));
+        _searchHost.SetBounds(innerPad, innerPad, searchWidth, S(42));
+        _addButton.SetBounds(_toolbarCard.ClientSize.Width - innerPad - addWidth, innerPad, addWidth, S(42));
+        LayoutSearchInner();
 
-        var pagerHeight = 64;
-        _pager.SetBounds(0, ClientSize.Height - pagerHeight, ClientSize.Width, pagerHeight);
-        _prevButton.SetBounds(20, 14, 110, 36);
-        _nextButton.SetBounds(140, 14, 110, 36);
-        _pageLabel.SetBounds(260, 16, Math.Max(240, ClientSize.Width - 380), 32);
-        _pageLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _pageSizeCombo.SetBounds(ClientSize.Width - 120, 16, 90, 32);
+        var filterTop = innerPad + S(42) + S(10);
+        var filterGap = S(10);
+        var filterWidth = Math.Max(S(140), (_toolbarCard.ClientSize.Width - (innerPad * 2) - (filterGap * 2)) / 3);
+        _categoryCombo.SetBounds(innerPad, filterTop, filterWidth, S(36));
+        _brandCombo.SetBounds(innerPad + filterWidth + filterGap, filterTop, filterWidth, S(36));
+        _unitCombo.SetBounds(innerPad + ((filterWidth + filterGap) * 2), filterTop, filterWidth, S(36));
 
-        var statusHeight = _statusLabel.Visible ? Math.Max(36, MeasureLabel(_statusLabel, ClientSize.Width - 40)) : 0;
-        _statusLabel.SetBounds(20, ClientSize.Height - pagerHeight - statusHeight - 4, ClientSize.Width - 40, Math.Max(statusHeight, 8));
-        _progressBar.SetBounds(20, _toolbar.Bottom + 4, ClientSize.Width - 40, 6);
+        var statusHeight = _statusLabel.Visible ? S(28) : 0;
+        _statusLabel.SetBounds(pad, _toolbarCard.Bottom + S(8), ClientSize.Width - (pad * 2), Math.Max(statusHeight, S(8)));
+        _progressBar.SetBounds(pad, _toolbarCard.Bottom + S(6), ClientSize.Width - (pad * 2), S(4));
 
-        var gridTop = _toolbar.Bottom + 14;
-        var gridBottom = ClientSize.Height - pagerHeight - statusHeight - 8;
-        _grid.SetBounds(20, gridTop, ClientSize.Width - 40, Math.Max(180, gridBottom - gridTop));
+        var tableTop = _toolbarCard.Bottom + S(16) + statusHeight;
+        var tableHeight = Math.Max(S(220), ClientSize.Height - tableTop - S(16));
+        _tableCard.SetBounds(pad, tableTop, Math.Max(S(320), ClientSize.Width - (pad * 2)), tableHeight);
+
+        var pagerHeight = S(58);
+        _pager.SetBounds(1, _tableCard.ClientSize.Height - pagerHeight, Math.Max(S(200), _tableCard.ClientSize.Width - 2), pagerHeight);
+        _prevButton.SetBounds(S(16), S(12), S(96), S(34));
+        _nextButton.SetBounds(_prevButton.Right + S(8), S(12), S(72), S(34));
+        _pageSizeCombo.SetBounds(_pager.Width - S(84), S(12), S(68), S(34));
+        var pageSizeLeft = _pageSizeCombo.Left - S(128);
+        _pageSizeLabel.SetBounds(pageSizeLeft, S(12), S(120), S(34));
+        _pageLabel.SetBounds(_nextButton.Right + S(12), S(12), Math.Max(S(160), pageSizeLeft - _nextButton.Right - S(24)), S(34));
+        _pageSizeLabel.BringToFront();
+        _pageSizeCombo.BringToFront();
+
+        _grid.ColumnHeadersHeight = S(44);
+        _grid.RowTemplate.Height = S(58);
+        foreach (DataGridViewRow row in _grid.Rows)
+        {
+            row.Height = S(58);
+        }
+
+        var gridBounds = new Rectangle(1, 1, Math.Max(S(200), _tableCard.ClientSize.Width - 2), Math.Max(S(80), _pager.Top - 1));
+        _grid.SetBounds(gridBounds.X, gridBounds.Y, gridBounds.Width, gridBounds.Height);
+        _emptyPanel.SetBounds(gridBounds.X, gridBounds.Y, gridBounds.Width, gridBounds.Height);
+        _emptyPanel.Visible = _hasLoaded && !_busy && _products.Count == 0 && !_statusLabel.Visible;
+        if (_emptyPanel.Visible)
+        {
+            _emptyPanel.BringToFront();
+        }
+
+        _pager.BringToFront();
+    }
+
+    private void LayoutSearchInner()
+    {
+        var clearWidth = _clearSearchButton.Visible ? S(52) : 0;
+        _clearSearchButton.SetBounds(Math.Max(S(8), _searchHost.Width - clearWidth - S(8)), S(7), clearWidth, Math.Max(S(20), _searchHost.Height - S(14)));
+        var textLeft = S(38);
+        var textRight = clearWidth + S(12);
+        _searchBox.SetBounds(textLeft, Math.Max(S(8), (_searchHost.Height - _searchBox.PreferredHeight) / 2), Math.Max(S(40), _searchHost.Width - textLeft - textRight), _searchBox.PreferredHeight);
     }
 
     private async Task LoadScreenAsync()
     {
-        SetBusy(true, "Loading products...");
+        SetBusy(true);
         try
         {
             await _permissionService.LoadAsync();
@@ -362,14 +475,18 @@ public sealed class ProductManagementForm : Form
     private async Task LoadProductsAsync()
     {
         var loadId = ++_loadId;
-        SetBusy(true, "Loading products...");
+        SetBusy(true);
         try
         {
+            var keyword = _searchBox.Text;
+            var categoryId = SelectedFilterId(_categoryCombo);
+            var brandId = SelectedFilterId(_brandCombo);
+            var unitId = SelectedFilterId(_unitCombo);
             var page = await _productService.GetAllAsync(
-                _searchBox.Text,
-                SelectedFilterId(_categoryCombo),
-                SelectedFilterId(_brandCombo),
-                SelectedFilterId(_unitCombo),
+                keyword,
+                categoryId,
+                brandId,
+                unitId,
                 _skipCount,
                 _pageSize);
 
@@ -381,9 +498,15 @@ public sealed class ProductManagementForm : Form
             _products.Clear();
             _products.AddRange(page.Items);
             _totalCount = page.TotalCount;
+            _hasLoaded = true;
             BindGrid();
             UpdatePager();
             HideStatus();
+            if (string.IsNullOrWhiteSpace(keyword) && categoryId == null && brandId == null && unitId == null)
+            {
+                CatalogCountChanged?.Invoke(this, _totalCount);
+            }
+
             _ = LoadRowImagesAsync(loadId);
         }
         catch (ApiException ex)
@@ -413,28 +536,24 @@ public sealed class ProductManagementForm : Form
     {
         ClearGridImages();
         _grid.Rows.Clear();
-        var canEdit = PermissionService.IsGranted(PermissionService.PagesProductsEdit);
-        var canDelete = PermissionService.IsGranted(PermissionService.PagesProductsDelete);
-        _grid.Columns["Edit"]!.Visible = canEdit;
-        _grid.Columns["Delete"]!.Visible = canDelete;
+        _canEdit = PermissionService.IsGranted(PermissionService.PagesProductsEdit);
+        _canDelete = PermissionService.IsGranted(PermissionService.PagesProductsDelete);
+        _hoverRow = -1;
 
         foreach (var product in _products)
         {
             var index = _grid.Rows.Add(
-                _placeholderImage,
+                string.Empty,
                 product.Name ?? string.Empty,
                 product.Barcode ?? string.Empty,
-                product.Price.ToString("0.00"),
-                product.StockQuantity.ToString("0.##"),
-                "Edit",
-                "Delete");
+                product.Price,
+                product.StockQuantity,
+                string.Empty);
             _grid.Rows[index].Tag = product;
-            if (product.IsLockedGrocery)
-            {
-                _grid.Rows[index].Cells["Edit"].Value = "Locked";
-                _grid.Rows[index].Cells["Delete"].Value = "Locked";
-            }
         }
+
+        _grid.ClearSelection();
+        LayoutProducts();
     }
 
     private async Task LoadRowImagesAsync(int loadId)
@@ -461,23 +580,25 @@ public sealed class ProductManagementForm : Form
             {
                 using var stream = new MemoryStream(bytes);
                 using var image = Image.FromStream(stream);
-                if (row.Cells["Image"].Value is Image previous && !ReferenceEquals(previous, _placeholderImage))
+                var bitmap = new Bitmap(image);
+                if (_rowImages.Remove(product.Id, out var previous))
                 {
                     previous.Dispose();
                 }
 
-                row.Cells["Image"].Value = new Bitmap(image);
+                _rowImages[product.Id] = bitmap;
+                _grid.InvalidateRow(row.Index);
             }
             catch (Exception)
             {
-                row.Cells["Image"].Value = _placeholderImage;
+                // Keep the placeholder when the stored image cannot be decoded.
             }
         }
     }
 
-    private async Task HandleGridActionAsync(DataGridViewCellEventArgs e)
+    private async Task HandleGridActionAsync(DataGridViewCellMouseEventArgs e)
     {
-        if (e.RowIndex < 0 || e.ColumnIndex < 0)
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || _grid.Columns[e.ColumnIndex].Name != "Actions")
         {
             return;
         }
@@ -488,15 +609,41 @@ public sealed class ProductManagementForm : Form
             return;
         }
 
-        var column = _grid.Columns[e.ColumnIndex].Name;
-        if (column == "Edit")
+        if (product.IsLockedGrocery || (!_canEdit && !_canDelete))
         {
-            await OpenEditorAsync(product);
+            return;
         }
-        else if (column == "Delete")
+
+        var cell = _grid.GetCellDisplayRectangle(e.ColumnIndex, e.RowIndex, true);
+        var local = new Point(cell.X + e.X, cell.Y + e.Y);
+        if (!GetMoreButtonRect(cell).Contains(local))
         {
-            await DeleteProductAsync(product);
+            return;
         }
+
+        ShowActionMenu(product, _grid.PointToScreen(new Point(cell.Right - S(8), cell.Bottom - S(4))));
+    }
+
+    private void ShowActionMenu(ProductDto product, Point screenPoint)
+    {
+        _actionMenu.Items.Clear();
+        if (_canEdit)
+        {
+            _actionMenu.Items.Add("Edit", null, async (_, _) => await OpenEditorAsync(product));
+        }
+
+        if (_canDelete)
+        {
+            var deleteItem = _actionMenu.Items.Add("Delete", null, async (_, _) => await DeleteProductAsync(product));
+            deleteItem.ForeColor = Theme.RoseText;
+        }
+
+        if (_actionMenu.Items.Count == 0)
+        {
+            return;
+        }
+
+        _actionMenu.Show(screenPoint);
     }
 
     private async Task OpenEditorAsync(ProductDto? product)
@@ -522,7 +669,7 @@ public sealed class ProductManagementForm : Form
         ProductDto? existing = product;
         if (product != null)
         {
-            SetBusy(true, "Loading product...");
+            SetBusy(true);
             try
             {
                 existing = await _productService.GetAsync(product.Id);
@@ -574,7 +721,7 @@ public sealed class ProductManagementForm : Form
             return;
         }
 
-        SetBusy(true, "Deleting product...");
+        SetBusy(true);
         try
         {
             await _productService.DeleteAsync(product.Id);
@@ -603,7 +750,7 @@ public sealed class ProductManagementForm : Form
     {
         var pageCount = Math.Max(1, (int)Math.Ceiling(_totalCount / (double)_pageSize));
         var currentPage = (_skipCount / _pageSize) + 1;
-        _pageLabel.Text = $"Page {currentPage} of {pageCount} ({_totalCount} products)";
+        _pageLabel.Text = $"Page {currentPage} of {pageCount} • {_totalCount} products";
         _prevButton.Enabled = _skipCount > 0 && !_busy;
         _nextButton.Enabled = _skipCount + _pageSize < _totalCount && !_busy;
     }
@@ -626,76 +773,352 @@ public sealed class ProductManagementForm : Form
         _grid.BackgroundColor = Theme.White;
         _grid.BorderStyle = BorderStyle.None;
         _grid.EnableHeadersVisualStyles = false;
-        _grid.ColumnHeadersDefaultCellStyle.BackColor = Theme.GreenDeep;
-        _grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.White;
-        _grid.ColumnHeadersDefaultCellStyle.Font = Theme.LabelFont;
-        _grid.ColumnHeadersHeight = 42;
+        _grid.ColumnHeadersDefaultCellStyle.BackColor = Theme.LoginSlate100;
+        _grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.LoginSlate500;
+        _grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Theme.LoginSlate100;
+        _grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
+        _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
         _grid.DefaultCellStyle.Font = Theme.BodyFont;
-        _grid.DefaultCellStyle.SelectionBackColor = Theme.GreenSoft;
-        _grid.DefaultCellStyle.SelectionForeColor = Theme.TextPrimary;
-        _grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-        _grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(250, 252, 251);
-        _grid.RowTemplate.Height = 64;
-        _grid.GridColor = Theme.CardBorder;
+        _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(240, 253, 244);
+        _grid.DefaultCellStyle.SelectionForeColor = Theme.LoginSlate900;
+        _grid.DefaultCellStyle.BackColor = Theme.White;
+        _grid.RowTemplate.Height = 58;
+        _grid.ColumnHeadersHeight = 44;
+        _grid.GridColor = Theme.LoginSlate100;
+        _grid.CellBorderStyle = DataGridViewCellBorderStyle.None;
+        _grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        _grid.AdvancedCellBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
+        EnableGridDoubleBuffer(_grid);
 
-        _grid.Columns.Add(new DataGridViewImageColumn
+        _grid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "Image",
-            HeaderText = "Image",
-            ImageLayout = DataGridViewImageCellLayout.Zoom,
+            HeaderText = "IMAGE",
             FillWeight = 70,
-            DefaultCellStyle = { NullValue = _placeholderImage }
+            MinimumWidth = 76
         });
-        _grid.Columns.Add("Name", "Name");
-        _grid.Columns.Add("Code", "Code");
-        _grid.Columns.Add("Price", "Price");
-        _grid.Columns.Add("Stock", "Stock");
-        _grid.Columns.Add(new DataGridViewButtonColumn
+        _grid.Columns.Add("Name", "NAME");
+        _grid.Columns.Add("Code", "CODE");
+        _grid.Columns.Add("Price", "PRICE");
+        _grid.Columns.Add("Stock", "STOCK");
+        _grid.Columns.Add("Actions", "ACTIONS");
+        _grid.Columns["Name"]!.FillWeight = 170;
+        _grid.Columns["Code"]!.FillWeight = 130;
+        _grid.Columns["Price"]!.FillWeight = 90;
+        _grid.Columns["Stock"]!.FillWeight = 80;
+        _grid.Columns["Actions"]!.FillWeight = 55;
+        _grid.Columns["Actions"]!.MinimumWidth = 84;
+        _grid.Columns["Price"]!.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+        _grid.Columns["Stock"]!.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        _grid.Columns["Actions"]!.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+    }
+
+    private void Grid_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.Graphics == null || e.ColumnIndex < 0)
         {
-            Name = "Edit",
-            HeaderText = "Edit",
-            Text = "Edit",
-            UseColumnTextForButtonValue = false,
-            FillWeight = 60
-        });
-        _grid.Columns.Add(new DataGridViewButtonColumn
+            return;
+        }
+
+        e.Handled = true;
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+        if (e.RowIndex < 0)
         {
-            Name = "Delete",
-            HeaderText = "Delete",
-            Text = "Delete",
-            UseColumnTextForButtonValue = false,
-            FillWeight = 60
-        });
-        _grid.Columns["Name"]!.FillWeight = 160;
-        _grid.Columns["Code"]!.FillWeight = 110;
+            PaintHeader(e);
+            return;
+        }
+
+        var product = GetProductAt(e.RowIndex);
+        var hovered = e.RowIndex == _hoverRow || _grid.Rows[e.RowIndex].Selected;
+        var back = hovered ? Color.FromArgb(240, 253, 244) : Theme.White;
+        var fillBounds = e.CellBounds;
+        fillBounds.Width += 1;
+        fillBounds.Height += 1;
+        using (var brush = new SolidBrush(back))
+        {
+            e.Graphics.FillRectangle(brush, fillBounds);
+        }
+
+        using (var pen = new Pen(Theme.LoginSlate100))
+        {
+            e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
+        }
+
+        if (product == null)
+        {
+            return;
+        }
+
+        var column = _grid.Columns[e.ColumnIndex].Name;
+        if (column == "Image")
+        {
+            PaintImage(e.Graphics, e.CellBounds, product);
+            return;
+        }
+
+        if (column == "Name")
+        {
+            using var font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold);
+            TextRenderer.DrawText(
+                e.Graphics,
+                product.Name ?? string.Empty,
+                font,
+                Rectangle.Inflate(e.CellBounds, -S(8), 0),
+                hovered ? Theme.LoginEmerald900 : Theme.LoginSlate900,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            return;
+        }
+
+        if (column == "Code")
+        {
+            PaintCode(e.Graphics, e.CellBounds, product.Barcode);
+            return;
+        }
+
+        if (column == "Price")
+        {
+            using var font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold);
+            var price = "Rs. " + product.Price.ToString("N2", CultureInfo.GetCultureInfo("en-US"));
+            TextRenderer.DrawText(
+                e.Graphics,
+                price,
+                font,
+                Rectangle.Inflate(e.CellBounds, -S(12), 0),
+                Theme.LoginEmerald800,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            return;
+        }
+
+        if (column == "Stock")
+        {
+            PaintStock(e.Graphics, e.CellBounds, product.StockQuantity);
+            return;
+        }
+
+        if (column == "Actions")
+        {
+            PaintActions(e.Graphics, e.CellBounds, product);
+        }
+    }
+
+    private void PaintHeader(DataGridViewCellPaintingEventArgs e)
+    {
+        using var brush = new SolidBrush(Theme.LoginSlate100);
+        var headerBounds = e.CellBounds;
+        headerBounds.Width += 1;
+        headerBounds.Height += 1;
+        e.Graphics!.FillRectangle(brush, headerBounds);
+        using var pen = new Pen(Theme.LoginSlate200);
+        e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
+
+        var column = _grid.Columns[e.ColumnIndex];
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+        var bounds = Rectangle.Inflate(e.CellBounds, -S(12), 0);
+        if (column.Name == "Price" || column.Name == "Actions")
+        {
+            flags |= TextFormatFlags.Right;
+        }
+        else if (column.Name == "Stock")
+        {
+            flags |= TextFormatFlags.HorizontalCenter;
+        }
+        else
+        {
+            flags |= TextFormatFlags.Left;
+        }
+
+        using var font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
+        TextRenderer.DrawText(e.Graphics, column.HeaderText, font, bounds, Theme.LoginSlate500, flags);
+    }
+
+    private void PaintImage(Graphics graphics, Rectangle cell, ProductDto product)
+    {
+        var size = S(40);
+        var bounds = new Rectangle(cell.X + S(16), cell.Y + (cell.Height - size) / 2, size, size);
+        using var clip = GraphicsHelper.CreateRoundedRectangle(bounds, S(10));
+        var state = graphics.Save();
+        graphics.SetClip(clip);
+        if (_rowImages.TryGetValue(product.Id, out var image))
+        {
+            graphics.DrawImage(image, bounds);
+        }
+        else
+        {
+            using var fill = new SolidBrush(Theme.EmeraldTint);
+            graphics.FillRectangle(fill, bounds);
+            GraphicsHelper.DrawBoxIcon(graphics, Rectangle.Inflate(bounds, -S(10), -S(10)), Theme.LoginEmerald700);
+        }
+
+        graphics.Restore(state);
+        using var pen = new Pen(Color.FromArgb(28, Theme.LoginEmerald700));
+        GraphicsHelper.DrawRoundedRectangle(graphics, pen, bounds, S(10));
+    }
+
+    private void PaintCode(Graphics graphics, Rectangle cell, string? barcode)
+    {
+        var text = string.IsNullOrWhiteSpace(barcode) ? "—" : barcode;
+        using var font = new Font("Consolas", 9f);
+        var textSize = TextRenderer.MeasureText(text, font);
+        var width = Math.Min(cell.Width - S(16), textSize.Width + S(16));
+        var height = S(26);
+        var bounds = new Rectangle(cell.X + S(8), cell.Y + (cell.Height - height) / 2, Math.Max(S(36), width), height);
+        using var fill = new SolidBrush(Theme.LoginSlate100);
+        using var pen = new Pen(Theme.LoginSlate200);
+        GraphicsHelper.FillRoundedRectangle(graphics, fill, bounds, S(6));
+        GraphicsHelper.DrawRoundedRectangle(graphics, pen, bounds, S(6));
+        TextRenderer.DrawText(
+            graphics,
+            text,
+            font,
+            bounds,
+            Theme.LoginSlate600,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+    }
+
+    private void PaintStock(Graphics graphics, Rectangle cell, decimal stock)
+    {
+        var inStock = stock > 0;
+        var text = stock.ToString("0.##", CultureInfo.InvariantCulture);
+        using var font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
+        var textSize = TextRenderer.MeasureText(text, font);
+        var width = Math.Max(S(54), textSize.Width + S(28));
+        var height = S(26);
+        var bounds = new Rectangle(cell.X + (cell.Width - width) / 2, cell.Y + (cell.Height - height) / 2, width, height);
+        var fillColor = inStock ? Color.FromArgb(236, 253, 245) : Theme.RoseSoft;
+        var textColor = inStock ? Color.FromArgb(4, 120, 87) : Theme.RoseText;
+        var dotColor = inStock ? Color.FromArgb(16, 185, 129) : Theme.LoginRose500;
+        using var fill = new SolidBrush(fillColor);
+        using var pen = new Pen(inStock ? Color.FromArgb(167, 243, 208) : Color.FromArgb(254, 205, 211));
+        GraphicsHelper.FillRoundedRectangle(graphics, fill, bounds, height / 2);
+        GraphicsHelper.DrawRoundedRectangle(graphics, pen, bounds, height / 2);
+        using var dot = new SolidBrush(dotColor);
+        graphics.FillEllipse(dot, bounds.X + S(8), bounds.Y + (height - S(6)) / 2, S(6), S(6));
+        TextRenderer.DrawText(
+            graphics,
+            text,
+            font,
+            new Rectangle(bounds.X + S(16), bounds.Y, bounds.Width - S(20), bounds.Height),
+            textColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+    }
+
+    private void PaintActions(Graphics graphics, Rectangle cell, ProductDto product)
+    {
+        if (product.IsLockedGrocery)
+        {
+            using var font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold);
+            TextRenderer.DrawText(
+                graphics,
+                "Locked",
+                font,
+                Rectangle.Inflate(cell, -S(12), 0),
+                Theme.LoginSlate500,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            return;
+        }
+
+        if (!_canEdit && !_canDelete)
+        {
+            return;
+        }
+
+        var bounds = GetMoreButtonRect(cell);
+        using var fill = new SolidBrush(Theme.White);
+        using var pen = new Pen(Theme.LoginSlate200);
+        GraphicsHelper.FillRoundedRectangle(graphics, fill, bounds, S(8));
+        GraphicsHelper.DrawRoundedRectangle(graphics, pen, bounds, S(8));
+        GraphicsHelper.DrawMoreIcon(graphics, Rectangle.Inflate(bounds, -S(8), -S(6)), Theme.LoginSlate600);
+    }
+
+    private Rectangle GetMoreButtonRect(Rectangle cell)
+    {
+        var size = S(32);
+        return new Rectangle(cell.Right - size - S(12), cell.Y + (cell.Height - size) / 2, size, size);
+    }
+
+    private void SetHoverRow(int rowIndex)
+    {
+        if (_hoverRow == rowIndex)
+        {
+            return;
+        }
+
+        var previous = _hoverRow;
+        _hoverRow = rowIndex;
+        if (previous >= 0 && previous < _grid.Rows.Count)
+        {
+            _grid.InvalidateRow(previous);
+        }
+
+        if (_hoverRow >= 0 && _hoverRow < _grid.Rows.Count)
+        {
+            _grid.InvalidateRow(_hoverRow);
+        }
+    }
+
+    private void SearchHost_Paint(object? sender, PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        e.Graphics.Clear(Theme.White);
+        var bounds = new Rectangle(0, 0, _searchHost.Width - 1, _searchHost.Height - 1);
+        var fillColor = _searchFocused ? Theme.White : Color.FromArgb(248, 250, 252);
+        using var fill = new SolidBrush(fillColor);
+        using var pen = new Pen(_searchFocused ? Theme.LoginEmerald700 : Theme.LoginSlate200, _searchFocused ? 1.6f : 1.2f);
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, bounds, S(12));
+        GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, bounds, S(12));
+        _searchBox.BackColor = fillColor;
+        _clearSearchButton.BackColor = fillColor;
+        GraphicsHelper.DrawSearchIcon(
+            e.Graphics,
+            new Rectangle(S(12), (_searchHost.Height - S(16)) / 2, S(16), S(16)),
+            _searchFocused ? Theme.LoginEmerald700 : Theme.LoginSlate400);
+    }
+
+    private void EmptyPanel_Paint(object? sender, PaintEventArgs e)
+    {
+        e.Graphics.Clear(Theme.White);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var iconBox = new Rectangle((_emptyPanel.Width - S(48)) / 2, Math.Max(S(28), (_emptyPanel.Height / 2) - S(56)), S(48), S(48));
+        using var fill = new SolidBrush(Theme.LoginSlate100);
+        GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, iconBox, S(14));
+        GraphicsHelper.DrawSearchIcon(e.Graphics, Rectangle.Inflate(iconBox, -S(14), -S(14)), Theme.LoginSlate400);
+        using var titleFont = new Font("Segoe UI Semibold", 10.5f, FontStyle.Bold);
+        using var bodyFont = new Font("Segoe UI", 9.5f);
+        TextRenderer.DrawText(
+            e.Graphics,
+            "No matching products",
+            titleFont,
+            new Rectangle(S(16), iconBox.Bottom + S(12), _emptyPanel.Width - S(32), S(24)),
+            Theme.LoginSlate700,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(
+            e.Graphics,
+            "Try adjusting your search or filter selections.",
+            bodyFont,
+            new Rectangle(S(16), iconBox.Bottom + S(36), _emptyPanel.Width - S(32), S(22)),
+            Theme.LoginSlate500,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
     private void ClearGridImages()
     {
-        foreach (DataGridViewRow row in _grid.Rows)
+        foreach (var image in _rowImages.Values)
         {
-            if (row.Cells["Image"].Value is Image image && !ReferenceEquals(image, _placeholderImage))
-            {
-                image.Dispose();
-                row.Cells["Image"].Value = _placeholderImage;
-            }
+            image.Dispose();
         }
+
+        _rowImages.Clear();
     }
 
-    private void SetBusy(bool busy, string? message = null)
+    private void SetBusy(bool busy)
     {
         _busy = busy;
         _progressBar.Visible = busy;
         UseWaitCursor = busy;
         _addButton.Enabled = !busy;
         UpdatePager();
-        if (!string.IsNullOrWhiteSpace(message))
-        {
-            _statusLabel.ForeColor = Theme.TextMuted;
-            _statusLabel.Text = message;
-            _statusLabel.Visible = true;
-            LayoutProducts();
-        }
+        LayoutProducts();
     }
 
     private void ShowStatus(string message)
@@ -735,19 +1158,23 @@ public sealed class ProductManagementForm : Form
         return new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Font = Theme.BodyFont
+            Font = new Font("Segoe UI", 9.5f),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Theme.White,
+            ForeColor = Theme.LoginSlate700
         };
     }
 
-    private static void StyleGhostButton(Button button, string text)
+    private static void StylePagerButton(Button button, string text, bool accent)
     {
         button.Text = text;
         button.FlatStyle = FlatStyle.Flat;
-        button.BackColor = Theme.GreenSoft;
-        button.ForeColor = Theme.GreenDeep;
-        button.Font = Theme.LabelFont;
+        button.BackColor = accent ? Theme.EmeraldTint : Theme.White;
+        button.ForeColor = accent ? Theme.LoginEmerald800 : Theme.LoginSlate500;
+        button.Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold);
         button.Cursor = Cursors.Hand;
-        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.BorderColor = accent ? Color.FromArgb(50, Theme.LoginEmerald700) : Theme.LoginSlate200;
+        button.FlatAppearance.BorderSize = 1;
     }
 
     private static void ConfigureLabel(Label label, string text, Font font, Color color)
@@ -756,32 +1183,62 @@ public sealed class ProductManagementForm : Form
         label.Font = font;
         label.ForeColor = color;
         label.AutoSize = false;
-        label.AutoEllipsis = false;
+        label.AutoEllipsis = true;
         label.UseMnemonic = false;
+        label.BackColor = Color.Transparent;
     }
 
-    private static int MeasureLabel(Label label, int width)
+    private static void EnableGridDoubleBuffer(DataGridView grid)
     {
-        if (string.IsNullOrWhiteSpace(label.Text))
+        typeof(DataGridView).InvokeMember(
+            "DoubleBuffered",
+            BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.SetProperty,
+            null,
+            grid,
+            new object[] { true });
+    }
+
+    private int S(int value)
+    {
+        return DpiScale.Px(this, value);
+    }
+
+    private sealed class CardPanel : Panel
+    {
+        public CardPanel()
         {
-            return 24;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = Theme.White;
         }
 
-        var size = TextRenderer.MeasureText(
-            label.Text,
-            label.Font,
-            new Size(Math.Max(40, width), int.MaxValue),
-            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding);
-        return Math.Max(label.Font.Height + 6, size.Height + 6);
-    }
+        protected override void OnResize(EventArgs eventargs)
+        {
+            base.OnResize(eventargs);
+            ApplyRoundRegion();
+        }
 
-    private static Image CreatePlaceholderImage()
-    {
-        var image = new Bitmap(48, 48);
-        using var graphics = Graphics.FromImage(image);
-        graphics.Clear(Theme.GreenSoft);
-        using var pen = new Pen(Theme.CardBorder);
-        graphics.DrawRectangle(pen, 0, 0, 47, 47);
-        return image;
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            e.Graphics.Clear(Theme.Canvas);
+            var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+            var radius = Math.Max(8, DpiScale.Px(this, 12));
+            using var fill = new SolidBrush(Theme.White);
+            using var pen = new Pen(Color.FromArgb(204, Theme.LoginSlate200));
+            GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, bounds, radius);
+            GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, bounds, radius);
+        }
+
+        private void ApplyRoundRegion()
+        {
+            if (Width <= 0 || Height <= 0)
+            {
+                return;
+            }
+
+            using var path = GraphicsHelper.CreateRoundedRectangle(new Rectangle(0, 0, Width, Height), Math.Max(8, DpiScale.Px(this, 12)));
+            Region?.Dispose();
+            Region = new Region(path);
+        }
     }
 }

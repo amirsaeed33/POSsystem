@@ -34,6 +34,7 @@ public static class Theme
     public static readonly Color LoginSlate100 = Color.FromArgb(241, 245, 249);
     public static readonly Color LoginRose500 = Color.FromArgb(244, 63, 94);
     public static readonly Color Workspace = Color.FromArgb(243, 245, 247);
+    public static readonly Color Canvas = Color.FromArgb(248, 250, 252);
     public static readonly Color EmeraldSoft = Color.FromArgb(242, 249, 246);
     public static readonly Color EmeraldTint = Color.FromArgb(230, 244, 239);
     public static readonly Color RoseSoft = Color.FromArgb(255, 241, 242);
