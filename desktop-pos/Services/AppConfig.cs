@@ -8,6 +8,8 @@ public static class AppConfig
 
     public static string? FallbackApiBaseUrl { get; private set; } = "https://aljannatapp.com";
 
+    public static string? ActiveApiBaseUrl { get; private set; }
+
     public static IReadOnlyList<string> ApiBaseUrls
     {
         get
@@ -17,6 +19,32 @@ public static class AppConfig
             AddUrl(urls, FallbackApiBaseUrl);
             return urls;
         }
+    }
+
+    public static void RememberActiveApiBaseUrl(string baseUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(baseUrl))
+        {
+            ActiveApiBaseUrl = baseUrl.Trim().TrimEnd('/');
+        }
+    }
+
+    public static string ResolveMediaUrl(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return string.Empty;
+        }
+
+        if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return path;
+        }
+
+        var baseUrl = ActiveApiBaseUrl ?? ApiBaseUrl;
+        return $"{baseUrl.TrimEnd('/')}/{path.TrimStart('/')}";
     }
 
     public static void Load()

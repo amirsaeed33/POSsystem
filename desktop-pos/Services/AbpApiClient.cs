@@ -19,15 +19,74 @@ public sealed class AbpApiClient : IDisposable
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
-    public async Task<T> PostAsync<T>(string relativeUrl, object body, CancellationToken cancellationToken = default)
+    public Task<T> PostAsync<T>(string relativeUrl, object body, CancellationToken cancellationToken = default)
     {
-        var json = JsonSerializer.Serialize(body, JsonDefaults.Options);
+        return SendAsync<T>(HttpMethod.Post, relativeUrl, body, authenticate: false, cancellationToken);
+    }
+
+    public Task<T> PostAuthenticatedAsync<T>(string relativeUrl, object body, CancellationToken cancellationToken = default)
+    {
+        return SendAsync<T>(HttpMethod.Post, relativeUrl, body, authenticate: true, cancellationToken);
+    }
+
+    public Task<T> GetAsync<T>(string relativeUrl, CancellationToken cancellationToken = default)
+    {
+        return SendAsync<T>(HttpMethod.Get, relativeUrl, null, authenticate: true, cancellationToken);
+    }
+
+    public async Task<List<T>> GetListAsync<T>(string relativeUrl, CancellationToken cancellationToken = default)
+    {
+        var result = await GetAsync<AbpListResult<T>>(relativeUrl, cancellationToken).ConfigureAwait(false);
+        return result.Items ?? new List<T>();
+    }
+
+    public async Task<byte[]?> GetBytesAsync(string url, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            ApplyAuthHeaders(request);
+            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    public void Dispose()
+    {
+        _httpClient.Dispose();
+    }
+
+    private async Task<T> SendAsync<T>(
+        HttpMethod method,
+        string relativeUrl,
+        object? body,
+        bool authenticate,
+        CancellationToken cancellationToken)
+    {
         HttpRequestException? lastNetworkError = null;
 
-        foreach (var baseUrl in AppConfig.ApiBaseUrls)
+        foreach (var baseUrl in OrderedBaseUrls())
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, CombineUrl(baseUrl, relativeUrl));
-            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var request = new HttpRequestMessage(method, CombineUrl(baseUrl, relativeUrl));
+            if (authenticate)
+            {
+                ApplyAuthHeaders(request);
+            }
+
+            if (body != null)
+            {
+                var json = JsonSerializer.Serialize(body, JsonDefaults.Options);
+                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            }
 
             HttpResponseMessage response;
             try
@@ -36,7 +95,7 @@ public sealed class AbpApiClient : IDisposable
             }
             catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new ApiException("The login request timed out. Check that the API is running.", ex);
+                throw new ApiException("The request timed out. Check that the API is running.", ex);
             }
             catch (HttpRequestException ex)
             {
@@ -46,6 +105,7 @@ public sealed class AbpApiClient : IDisposable
 
             using (response)
             {
+                AppConfig.RememberActiveApiBaseUrl(baseUrl);
                 var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 return ReadResult<T>(response, payload);
             }
@@ -59,9 +119,38 @@ public sealed class AbpApiClient : IDisposable
         throw new ApiException(BuildNetworkError(null));
     }
 
-    public void Dispose()
+    private static IEnumerable<string> OrderedBaseUrls()
     {
-        _httpClient.Dispose();
+        if (!string.IsNullOrWhiteSpace(AppConfig.ActiveApiBaseUrl))
+        {
+            yield return AppConfig.ActiveApiBaseUrl;
+        }
+
+        foreach (var url in AppConfig.ApiBaseUrls)
+        {
+            if (!string.Equals(url, AppConfig.ActiveApiBaseUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return url;
+            }
+        }
+    }
+
+    private static void ApplyAuthHeaders(HttpRequestMessage request)
+    {
+        if (!string.IsNullOrWhiteSpace(SessionContext.AccessToken))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SessionContext.AccessToken);
+        }
+
+        if (SessionContext.TenantId.HasValue)
+        {
+            request.Headers.TryAddWithoutValidation("Abp.TenantId", SessionContext.TenantId.Value.ToString());
+        }
+
+        if (SessionContext.BranchId.HasValue)
+        {
+            request.Headers.TryAddWithoutValidation("SmartPos.BranchId", SessionContext.BranchId.Value.ToString());
+        }
     }
 
     private static T ReadResult<T>(HttpResponseMessage response, string payload)
@@ -84,7 +173,7 @@ public sealed class AbpApiClient : IDisposable
             var message = FirstNonEmpty(
                 envelope?.Error?.Details,
                 envelope?.Error?.Message,
-                $"Login failed ({(int)response.StatusCode}).");
+                $"Request failed ({(int)response.StatusCode}).");
             throw new ApiException(message!);
         }
 
@@ -95,12 +184,12 @@ public sealed class AbpApiClient : IDisposable
 
         if (!envelope.Success || envelope.Error != null)
         {
-            throw new ApiException(FirstNonEmpty(envelope.Error?.Details, envelope.Error?.Message, "Authentication failed.")!);
+            throw new ApiException(FirstNonEmpty(envelope.Error?.Details, envelope.Error?.Message, "The request failed.")!);
         }
 
         if (envelope.Result == null)
         {
-            throw new ApiException("The server did not return a login result.");
+            throw new ApiException("The server did not return a result.");
         }
 
         return envelope.Result;

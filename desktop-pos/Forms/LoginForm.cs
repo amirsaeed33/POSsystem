@@ -260,13 +260,8 @@ public sealed class LoginForm : Form
         try
         {
             await _authService.LoginAsync(_userField.Text, _passwordField.Text);
-            ShowStatus("Login successful. Your session is ready.", success: true);
-            MessageBox.Show(
-                this,
-                "Login successful.",
-                "SmartPos",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            ShowStatus("Login successful. Opening sales...", success: true);
+            await OpenSalesAsync();
         }
         catch (ApiException ex)
         {
@@ -280,6 +275,39 @@ public sealed class LoginForm : Form
         {
             SetBusy(false);
         }
+    }
+
+    private async Task OpenSalesAsync()
+    {
+        var bootstrap = new SessionBootstrapService(_apiClient);
+        await bootstrap.LoadAsync();
+
+        if (!SessionContext.BranchId.HasValue)
+        {
+            var branches = await bootstrap.GetBranchesAsync();
+            if (branches.Count == 0)
+            {
+                throw new ApiException("No branch is available for this account.");
+            }
+
+            using var picker = new BranchPickerForm(branches);
+            if (picker.ShowDialog(this) != DialogResult.OK || picker.SelectedBranch == null)
+            {
+                SessionContext.Clear();
+                throw new ApiException("Select a branch to open Sales.");
+            }
+
+            bootstrap.ApplyBranch(picker.SelectedBranch);
+        }
+        else
+        {
+            await bootstrap.ApplyAssignedBranchAsync();
+        }
+
+        Hide();
+        using var salesForm = new SalesForm();
+        salesForm.ShowDialog();
+        Close();
     }
 
     private bool ValidateInputs()
