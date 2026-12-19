@@ -20,8 +20,6 @@ public sealed class MainForm : Form
     private readonly WindowCaptionButton _maximizeButton;
     private readonly WindowCaptionButton _closeButton;
     private readonly Panel _sidebar;
-    private readonly Panel _navDivider;
-    private readonly NavRailButton _menuButton;
     private readonly NavRailButton _posButton;
     private readonly NavRailButton _productsButton;
     private readonly Panel _contentHost;
@@ -48,9 +46,7 @@ public sealed class MainForm : Form
         _maximizeButton = new WindowCaptionButton(WindowCaptionButton.CaptionKind.Maximize);
         _closeButton = new WindowCaptionButton(WindowCaptionButton.CaptionKind.Close);
         _sidebar = new Panel();
-        _navDivider = new Panel();
-        _menuButton = new NavRailButton("Menu", NavRailButton.NavIcon.Menu);
-        _posButton = new NavRailButton(SessionContext.IsRestaurant ? "Hub" : "POS", NavRailButton.NavIcon.Hub);
+        _posButton = new NavRailButton(SessionContext.IsRestaurant ? "Dine Hub" : "POS", NavRailButton.NavIcon.Hub);
         _productsButton = new NavRailButton("Products", NavRailButton.NavIcon.Products);
         _contentHost = new Panel();
         _statusLabel = new Label();
@@ -120,7 +116,6 @@ public sealed class MainForm : Form
             using var pen = new Pen(Theme.LoginSlate200);
             e.Graphics.DrawLine(pen, _sidebar.Width - 1, 0, _sidebar.Width - 1, _sidebar.Height);
         };
-        _navDivider.BackColor = Theme.LoginSlate200;
         _contentHost.BackColor = Theme.Workspace;
 
         _statusLabel.AutoSize = false;
@@ -131,13 +126,6 @@ public sealed class MainForm : Form
         _statusLabel.TextAlign = ContentAlignment.MiddleCenter;
         _statusLabel.Visible = false;
 
-        _menuButton.Click += (_, _) =>
-        {
-            if (_canOpenPos)
-            {
-                ShowPos();
-            }
-        };
         _posButton.Click += (_, _) => ShowPos();
         _productsButton.Click += (_, _) => ShowProducts();
         _minimizeButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -157,8 +145,6 @@ public sealed class MainForm : Form
         _topBar.Controls.Add(_minimizeButton);
         _topBar.Controls.Add(_maximizeButton);
         _topBar.Controls.Add(_closeButton);
-        _sidebar.Controls.Add(_menuButton);
-        _sidebar.Controls.Add(_navDivider);
         _sidebar.Controls.Add(_posButton);
         _sidebar.Controls.Add(_productsButton);
         _contentHost.Controls.Add(_statusLabel);
@@ -264,7 +250,6 @@ public sealed class MainForm : Form
 
         form.BringToFront();
         var hubActive = string.Equals(title, "POS", StringComparison.Ordinal) || string.Equals(title, "Dine Hub", StringComparison.Ordinal);
-        _menuButton.Selected = false;
         _posButton.Selected = hubActive;
         _productsButton.Selected = string.Equals(title, "Products", StringComparison.Ordinal);
         LayoutShell();
@@ -292,7 +277,7 @@ public sealed class MainForm : Form
         _branchLabel.SetBounds(S(18), S(4), branchWidth - S(28), S(18));
         _tenantLabel.SetBounds(S(18), S(20), branchWidth - S(28), S(16));
 
-        var sidebarWidth = S(82);
+        var sidebarWidth = S(176);
         _sidebar.SetBounds(0, topHeight, sidebarWidth, ClientSize.Height - topHeight);
         _contentHost.SetBounds(sidebarWidth, topHeight, Math.Max(320, ClientSize.Width - sidebarWidth), ClientSize.Height - topHeight);
         _statusLabel.SetBounds(S(24), S(24), Math.Max(200, _contentHost.ClientSize.Width - S(48)), S(48));
@@ -304,34 +289,22 @@ public sealed class MainForm : Form
 
     private void LayoutSidebar()
     {
-        var buttonWidth = S(68);
-        var left = Math.Max(S(6), (_sidebar.ClientSize.Width - buttonWidth) / 2);
-        var top = S(12);
-        _menuButton.Visible = _canOpenPos;
-        if (_menuButton.Visible)
-        {
-            _menuButton.SetBounds(left, top, buttonWidth, S(58));
-            top += S(64);
-        }
-
-        _navDivider.Visible = _canOpenPos;
-        if (_navDivider.Visible)
-        {
-            _navDivider.SetBounds((_sidebar.ClientSize.Width - S(36)) / 2, top, S(36), 1);
-            top += S(12);
-        }
+        var inset = S(10);
+        var buttonWidth = Math.Max(S(120), _sidebar.ClientSize.Width - (inset * 2));
+        var buttonHeight = S(42);
+        var top = S(14);
 
         _posButton.Visible = _canOpenPos;
         if (_posButton.Visible)
         {
-            _posButton.SetBounds(left, top, buttonWidth, S(58));
-            top += S(64);
+            _posButton.SetBounds(inset, top, buttonWidth, buttonHeight);
+            top += buttonHeight + S(6);
         }
 
         _productsButton.Visible = _canOpenProducts;
         if (_productsButton.Visible)
         {
-            _productsButton.SetBounds(left, top, buttonWidth, S(58));
+            _productsButton.SetBounds(inset, top, buttonWidth, buttonHeight);
         }
     }
 
