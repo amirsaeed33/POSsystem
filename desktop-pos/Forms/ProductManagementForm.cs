@@ -21,6 +21,9 @@ public sealed class ProductManagementForm : Form
     private readonly Panel _searchHost;
     private readonly TextBox _searchBox;
     private readonly Button _clearSearchButton;
+    private readonly RoundedFilterCombo _categoryFilter;
+    private readonly RoundedFilterCombo _brandFilter;
+    private readonly RoundedFilterCombo _unitFilter;
     private readonly ComboBox _categoryCombo;
     private readonly ComboBox _brandCombo;
     private readonly ComboBox _unitCombo;
@@ -37,7 +40,7 @@ public sealed class ProductManagementForm : Form
     private readonly Label _statusLabel;
     private readonly ProgressBar _progressBar;
     private readonly System.Windows.Forms.Timer _searchTimer;
-    private readonly ContextMenuStrip _actionMenu;
+    private readonly ProductActionMenu _actionMenu;
     private readonly List<CategoryLookupDto> _categories = new();
     private readonly List<BrandLookupDto> _brands = new();
     private readonly List<UnitLookupDto> _units = new();
@@ -74,9 +77,12 @@ public sealed class ProductManagementForm : Form
         _searchHost = new Panel();
         _searchBox = new TextBox();
         _clearSearchButton = new Button();
-        _categoryCombo = CreateFilterCombo();
-        _brandCombo = CreateFilterCombo();
-        _unitCombo = CreateFilterCombo();
+        _categoryFilter = new RoundedFilterCombo();
+        _brandFilter = new RoundedFilterCombo();
+        _unitFilter = new RoundedFilterCombo();
+        _categoryCombo = _categoryFilter.Combo;
+        _brandCombo = _brandFilter.Combo;
+        _unitCombo = _unitFilter.Combo;
         _addButton = new ModernButton();
         _tableCard = new CardPanel();
         _grid = new DataGridView();
@@ -90,13 +96,7 @@ public sealed class ProductManagementForm : Form
         _statusLabel = new Label();
         _progressBar = new ProgressBar();
         _searchTimer = new System.Windows.Forms.Timer { Interval = 320 };
-        _actionMenu = new ContextMenuStrip
-        {
-            ShowImageMargin = false,
-            Font = new Font("Segoe UI", 9.5f),
-            BackColor = Theme.White,
-            ForeColor = Theme.LoginSlate900
-        };
+        _actionMenu = new ProductActionMenu();
 
         InitializeForm();
         BuildLayout();
@@ -227,9 +227,9 @@ public sealed class ProductManagementForm : Form
         _searchHost.Controls.Add(_clearSearchButton);
         _toolbarCard.Controls.Add(_searchHost);
         _toolbarCard.Controls.Add(_addButton);
-        _toolbarCard.Controls.Add(_categoryCombo);
-        _toolbarCard.Controls.Add(_brandCombo);
-        _toolbarCard.Controls.Add(_unitCombo);
+        _toolbarCard.Controls.Add(_categoryFilter);
+        _toolbarCard.Controls.Add(_brandFilter);
+        _toolbarCard.Controls.Add(_unitFilter);
         _pager.Controls.Add(_prevButton);
         _pager.Controls.Add(_nextButton);
         _pager.Controls.Add(_pageLabel);
@@ -345,7 +345,7 @@ public sealed class ProductManagementForm : Form
         }
 
         var pad = S(20);
-        var toolbarHeight = S(118);
+        var toolbarHeight = S(124);
         _toolbarCard.SetBounds(pad, topHeight + S(16), Math.Max(S(320), ClientSize.Width - (pad * 2)), toolbarHeight);
 
         var addWidth = S(148);
@@ -358,9 +358,9 @@ public sealed class ProductManagementForm : Form
         var filterTop = innerPad + S(42) + S(10);
         var filterGap = S(10);
         var filterWidth = Math.Max(S(140), (_toolbarCard.ClientSize.Width - (innerPad * 2) - (filterGap * 2)) / 3);
-        _categoryCombo.SetBounds(innerPad, filterTop, filterWidth, S(36));
-        _brandCombo.SetBounds(innerPad + filterWidth + filterGap, filterTop, filterWidth, S(36));
-        _unitCombo.SetBounds(innerPad + ((filterWidth + filterGap) * 2), filterTop, filterWidth, S(36));
+        _categoryFilter.SetBounds(innerPad, filterTop, filterWidth, S(40));
+        _brandFilter.SetBounds(innerPad + filterWidth + filterGap, filterTop, filterWidth, S(40));
+        _unitFilter.SetBounds(innerPad + ((filterWidth + filterGap) * 2), filterTop, filterWidth, S(40));
 
         var statusHeight = _statusLabel.Visible ? S(28) : 0;
         _statusLabel.SetBounds(pad, _toolbarCard.Bottom + S(8), ClientSize.Width - (pad * 2), Math.Max(statusHeight, S(8)));
@@ -615,13 +615,7 @@ public sealed class ProductManagementForm : Form
         }
 
         var cell = _grid.GetCellDisplayRectangle(e.ColumnIndex, e.RowIndex, true);
-        var local = new Point(cell.X + e.X, cell.Y + e.Y);
-        if (!GetMoreButtonRect(cell).Contains(local))
-        {
-            return;
-        }
-
-        ShowActionMenu(product, _grid.PointToScreen(new Point(cell.Right - S(8), cell.Bottom - S(4))));
+        ShowActionMenu(product, _grid.PointToScreen(new Point(cell.Right - S(4), cell.Bottom - S(2))));
     }
 
     private void ShowActionMenu(ProductDto product, Point screenPoint)
@@ -629,13 +623,12 @@ public sealed class ProductManagementForm : Form
         _actionMenu.Items.Clear();
         if (_canEdit)
         {
-            _actionMenu.Items.Add("Edit", null, async (_, _) => await OpenEditorAsync(product));
+            _actionMenu.AddEditItem(async (_, _) => await OpenEditorAsync(product));
         }
 
         if (_canDelete)
         {
-            var deleteItem = _actionMenu.Items.Add("Delete", null, async (_, _) => await DeleteProductAsync(product));
-            deleteItem.ForeColor = Theme.RoseText;
+            _actionMenu.AddDeleteItem(async (_, _) => await DeleteProductAsync(product));
         }
 
         if (_actionMenu.Items.Count == 0)
@@ -643,7 +636,36 @@ public sealed class ProductManagementForm : Form
             return;
         }
 
-        _actionMenu.Show(screenPoint);
+        BeginInvoke(() =>
+        {
+            _actionMenu.Show(screenPoint);
+            PlaceActionMenu(screenPoint);
+        });
+    }
+
+    private void PlaceActionMenu(Point anchor)
+    {
+        var workingArea = Screen.FromControl(_grid).WorkingArea;
+        var width = Math.Max(_actionMenu.Width, _actionMenu.PreferredSize.Width);
+        var height = Math.Max(_actionMenu.Height, _actionMenu.PreferredSize.Height);
+        var left = anchor.X - width;
+        var top = anchor.Y;
+        if (left < workingArea.Left + S(8))
+        {
+            left = workingArea.Left + S(8);
+        }
+
+        if (left + width > workingArea.Right - S(8))
+        {
+            left = workingArea.Right - width - S(8);
+        }
+
+        if (top + height > workingArea.Bottom - S(8))
+        {
+            top = Math.Max(workingArea.Top + S(8), anchor.Y - height - S(28));
+        }
+
+        _actionMenu.Location = new Point(left, top);
     }
 
     private async Task OpenEditorAsync(ProductDto? product)
