@@ -186,8 +186,10 @@ public sealed class SalesForm : Form
         _categoryHost.BackColor = Theme.White;
         _categoryHost.Paint += CategoryHost_Paint;
         _categoryPanel.AutoScroll = true;
-        _categoryPanel.WrapContents = true;
+        _categoryPanel.WrapContents = false;
+        _categoryPanel.FlowDirection = FlowDirection.LeftToRight;
         _categoryPanel.BackColor = Theme.White;
+        _categoryPanel.MouseWheel += CategoryPanel_MouseWheel;
 
         ConfigureLabel(_catalogTitle, "All Items", new Font("Segoe UI Semibold", 10f, FontStyle.Bold), Theme.LoginSlate700);
         ConfigureLabel(_itemCountBadge, "0 items", new Font("Segoe UI Semibold", 8f, FontStyle.Bold), Theme.LoginSlate600);
@@ -425,6 +427,7 @@ public sealed class SalesForm : Form
         var categoryHeight = MeasureCategoryHeight(leftWidth - S(16));
         _categoryHost.SetBounds(S(16), categoryTop, leftWidth, categoryHeight);
         _categoryPanel.SetBounds(S(8), S(8), leftWidth - S(16), Math.Max(S(32), categoryHeight - S(16)));
+        UpdateCategoryScroll();
         var metaTop = categoryTop + categoryHeight + S(12);
         var titleWidth = Math.Min(S(220), TextRenderer.MeasureText(_catalogTitle.Text, _catalogTitle.Font).Width + S(8));
         var badgeWidth = Math.Max(S(72), TextRenderer.MeasureText(_itemCountBadge.Text, _itemCountBadge.Font).Width + S(16));
@@ -526,12 +529,18 @@ public sealed class SalesForm : Form
 
     private void BindCategories()
     {
+        var scroll = _categoryPanel.HorizontalScroll.Visible ? _categoryPanel.HorizontalScroll.Value : 0;
+        _categoryPanel.SuspendLayout();
         _categoryPanel.Controls.Clear();
         _categoryPanel.Controls.Add(CreateCategoryChip("All", null));
         foreach (var category in _categories)
         {
             _categoryPanel.Controls.Add(CreateCategoryChip(category.Name ?? $"Category {category.Id}", category.Id));
         }
+
+        _categoryPanel.ResumeLayout(true);
+        UpdateCategoryScroll();
+        ScrollCategories(scroll);
     }
 
     private void BindCustomers()
@@ -913,11 +922,12 @@ public sealed class SalesForm : Form
             ForeColor = selected ? Theme.White : Theme.LoginSlate600,
             Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
             Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 6, 6)
+            Margin = new Padding(0, 0, 6, 0)
         };
         button.FlatAppearance.BorderSize = 0;
         button.FlatAppearance.BorderColor = selected ? Theme.LoginEmerald700 : Theme.LoginSlate200;
         button.SizeChanged += (_, _) => ApplyPillRegion(button);
+        button.MouseWheel += CategoryPanel_MouseWheel;
         button.Click += (_, _) =>
         {
             _selectedCategoryId = categoryId;
@@ -1060,29 +1070,58 @@ public sealed class SalesForm : Form
 
     private int MeasureCategoryHeight(int width)
     {
-        if (_categoryPanel.Controls.Count == 0)
-        {
-            return 48;
-        }
-
-        var used = 0;
-        var rowHeight = 0;
-        var rows = 1;
+        var chipHeight = S(32);
+        var contentWidth = 0;
         foreach (Control chip in _categoryPanel.Controls)
         {
-            var chipWidth = chip.PreferredSize.Width + chip.Margin.Horizontal;
-            var chipHeight = Math.Max(36, chip.PreferredSize.Height + chip.Margin.Vertical);
-            if (used > 0 && used + chipWidth > width)
-            {
-                rows++;
-                used = 0;
-            }
-
-            used += chipWidth;
-            rowHeight = Math.Max(rowHeight, chipHeight);
+            chipHeight = Math.Max(chipHeight, Math.Max(chip.Height, chip.PreferredSize.Height));
+            contentWidth += chip.PreferredSize.Width + chip.Margin.Horizontal;
         }
 
-        return Math.Min(S(124), Math.Max(S(52), (rows * rowHeight) + S(16)));
+        var scrollHeight = contentWidth > width ? SystemInformation.HorizontalScrollBarHeight : 0;
+        return Math.Max(S(52), chipHeight + scrollHeight + S(16));
+    }
+
+    private void UpdateCategoryScroll()
+    {
+        var contentWidth = 0;
+        var contentHeight = 0;
+        foreach (Control chip in _categoryPanel.Controls)
+        {
+            contentWidth += chip.Width + chip.Margin.Horizontal;
+            contentHeight = Math.Max(contentHeight, chip.Height + chip.Margin.Vertical);
+        }
+
+        _categoryPanel.AutoScrollMinSize = new Size(contentWidth, Math.Min(contentHeight, _categoryPanel.ClientSize.Height));
+    }
+
+    private void CategoryPanel_MouseWheel(object? sender, MouseEventArgs e)
+    {
+        if (!_categoryPanel.HorizontalScroll.Visible)
+        {
+            return;
+        }
+
+        var step = e.Delta > 0 ? -S(56) : S(56);
+        ScrollCategories(_categoryPanel.HorizontalScroll.Value + step);
+        if (e is HandledMouseEventArgs handled)
+        {
+            handled.Handled = true;
+        }
+    }
+
+    private void ScrollCategories(int value)
+    {
+        if (!_categoryPanel.HorizontalScroll.Visible)
+        {
+            return;
+        }
+
+        var bar = _categoryPanel.HorizontalScroll;
+        var max = Math.Max(bar.Minimum, bar.Maximum - bar.LargeChange + 1);
+        var next = Math.Max(bar.Minimum, Math.Min(max, value));
+        bar.Value = next;
+        bar.Value = next;
     }
 
     private void LayoutProductCards()

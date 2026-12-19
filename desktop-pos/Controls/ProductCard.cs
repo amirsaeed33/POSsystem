@@ -13,9 +13,12 @@ public sealed class ProductCard : Panel
     private readonly Label _stockLabel;
     private readonly Label _qtyBadge;
     private readonly PosProductDto _product;
+    private readonly System.Windows.Forms.Timer _hoverTimer;
     private bool _hover;
     private bool _ready;
     private int _nameHeight;
+    private float _lift;
+    private float _liftTarget;
 
     public ProductCard(PosProductDto product, decimal displayPrice)
     {
@@ -24,6 +27,8 @@ public sealed class ProductCard : Panel
         BackColor = Theme.Workspace;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        _hoverTimer = new System.Windows.Forms.Timer { Interval = 15 };
+        _hoverTimer.Tick += (_, _) => StepLift();
 
         _imageBox = new PictureBox
         {
@@ -189,10 +194,17 @@ public sealed class ProductCard : Panel
     {
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         e.Graphics.Clear(Parent?.BackColor ?? Theme.Workspace);
+        var bounds = CardBounds();
+        var radius = S(16);
+        if (_lift > 0.4f)
+        {
+            using var shadow = new SolidBrush(Color.FromArgb(28, Theme.LoginSlate700));
+            var shadowBounds = new Rectangle(bounds.X, Math.Min(Height - bounds.Height, bounds.Y + S(3)), bounds.Width, bounds.Height);
+            GraphicsHelper.FillRoundedRectangle(e.Graphics, shadow, shadowBounds, radius);
+        }
+
         using var fill = new SolidBrush(Theme.White);
         using var pen = new Pen(_hover ? Theme.LoginEmerald600 : Theme.LoginSlate200, 1.2f);
-        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-        var radius = S(16);
         GraphicsHelper.FillRoundedRectangle(e.Graphics, fill, bounds, radius);
         GraphicsHelper.DrawRoundedRectangle(e.Graphics, pen, bounds, radius);
     }
@@ -200,7 +212,6 @@ public sealed class ProductCard : Panel
     protected override void OnResize(EventArgs eventargs)
     {
         base.OnResize(eventargs);
-        ApplyRoundedRegion(this, S(16));
         LayoutCard();
     }
 
@@ -208,6 +219,8 @@ public sealed class ProductCard : Panel
     {
         if (disposing)
         {
+            _hoverTimer.Stop();
+            _hoverTimer.Dispose();
             _imageBox.Image?.Dispose();
         }
 
@@ -222,22 +235,26 @@ public sealed class ProductCard : Panel
         }
 
         var pad = S(8);
+        var liftRoom = LiftRoom();
+        var topShift = liftRoom - (int)Math.Round(_lift);
         var inner = Math.Max(S(80), Width - (pad * 2));
         var imageHeight = S(62);
         var nameHeight = Math.Max(S(18), _nameHeight);
         var priceHeight = S(22);
-        _imageBox.SetBounds(pad, pad, inner, imageHeight);
-        _placeholder.SetBounds(pad, pad, inner, imageHeight);
-        _tagLabel.SetBounds(pad, pad + imageHeight - S(18), inner, S(14));
-        var nameTop = pad + imageHeight + S(6);
+        var imageTop = pad + topShift;
+        _imageBox.SetBounds(pad, imageTop, inner, imageHeight);
+        _placeholder.SetBounds(pad, imageTop, inner, imageHeight);
+        _tagLabel.SetBounds(pad, imageTop + imageHeight - S(18), inner, S(14));
+        var nameTop = imageTop + imageHeight + S(6);
         _nameLabel.SetBounds(pad, nameTop, inner, nameHeight);
-        Height = nameTop + nameHeight + S(4) + priceHeight + pad;
-        var priceTop = Height - pad - priceHeight;
+        var restNameTop = pad + liftRoom + imageHeight + S(6);
+        Height = restNameTop + nameHeight + S(4) + priceHeight + pad;
+        var priceTop = nameTop + nameHeight + S(4);
         _priceLabel.SetBounds(pad, priceTop, Math.Max(S(48), inner / 2), priceHeight);
         var stockWidth = Math.Min(S(68), Math.Max(S(54), inner / 2));
         _stockLabel.SetBounds(Width - pad - stockWidth, priceTop + S(1), stockWidth, S(18));
         ApplyStockRegion();
-        _qtyBadge.SetBounds(Width - S(30), S(6), S(22), S(20));
+        _qtyBadge.SetBounds(Width - S(30), topShift + S(6), S(22), S(20));
         ApplyRoundedRegion(_placeholder, S(10));
         ApplyRoundedRegion(_imageBox, S(10));
         _placeholder.SendToBack();
@@ -272,19 +289,55 @@ public sealed class ProductCard : Panel
 
     private static void ApplyRoundedRegion(Control control, int radius)
     {
-        if (control.Width <= 1 || control.Height <= 1)
+        ApplyRoundedRegion(control, new Rectangle(0, 0, control.Width, control.Height), radius);
+    }
+
+    private static void ApplyRoundedRegion(Control control, Rectangle bounds, int radius)
+    {
+        if (bounds.Width <= 1 || bounds.Height <= 1)
         {
             return;
         }
 
-        using var path = GraphicsHelper.CreateRoundedRectangle(new Rectangle(0, 0, control.Width, control.Height), radius);
+        using var path = GraphicsHelper.CreateRoundedRectangle(bounds, radius);
         control.Region?.Dispose();
         control.Region = new Region(path);
+    }
+
+    private Rectangle CardBounds()
+    {
+        var liftRoom = LiftRoom();
+        var topShift = liftRoom - (int)Math.Round(_lift);
+        return new Rectangle(0, topShift, Math.Max(1, Width - 1), Math.Max(1, Height - liftRoom - 1));
+    }
+
+    private int LiftRoom()
+    {
+        return S(5);
     }
 
     private void SetHover(bool hover)
     {
         _hover = hover;
+        _liftTarget = hover ? LiftRoom() : 0;
+        _hoverTimer.Start();
+        Invalidate();
+    }
+
+    private void StepLift()
+    {
+        var next = _lift + ((_liftTarget - _lift) * 0.38f);
+        if (Math.Abs(_liftTarget - next) < 0.35f)
+        {
+            _lift = _liftTarget;
+            _hoverTimer.Stop();
+        }
+        else
+        {
+            _lift = next;
+        }
+
+        LayoutCard();
         Invalidate();
     }
 
