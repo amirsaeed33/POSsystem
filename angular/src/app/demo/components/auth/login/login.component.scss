@@ -242,6 +242,10 @@
 .delay-3 { animation-delay: 0.3s; }
 .delay-4 { animation-delay: 0.4s; }
 
+.login-footer-links {
+    white-space: nowrap;
+}
+
 /* Ensure cursor pointer on all clickable elements */
 .sexy-btn, .sexy-btn:disabled, .social-login-btn, a, button, label, .p-checkbox, .p-button {
     cursor: pointer !important;

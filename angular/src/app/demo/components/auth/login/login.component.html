@@ -141,14 +141,14 @@
             <div class="text-center text-sm text-color-secondary mt-3 fly-in-up delay-4">
                 Forgot password? Use email sign-in code.
             </div>
-            <div class="text-center text-sm mt-3 fly-in-up delay-4">
-                New company?
-                <a routerLink="/auth/signup" class="font-medium ml-1">Sign up</a>
-            </div>
         </ng-container>
 
-        <div class="text-center text-sm mt-4 fly-in-up delay-4">
-            <a routerLink="/online-order" class="font-medium inline-flex align-items-center gap-1">
+        <div class="login-footer-links flex align-items-center justify-content-between gap-2 text-sm mt-4 fly-in-up delay-4">
+            <span *ngIf="loginMode === 'password'">
+                New company?
+                <a routerLink="/auth/signup" class="font-medium ml-1">Sign up</a>
+            </span>
+            <a routerLink="/online-order" class="font-medium inline-flex align-items-center gap-1 ml-auto">
                 <i class="pi pi-shopping-bag"></i>
                 Continue as customer
             </a>

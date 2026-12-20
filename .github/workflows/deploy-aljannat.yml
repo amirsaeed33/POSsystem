@@ -1,0 +1,76 @@
+name: Deploy Al Jannat POS
+
+on:
+  push:
+    branches:
+      - feature-verona-template
+  workflow_dispatch:
+
+concurrency:
+  group: aljannat-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: angular/package-lock.json
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build Angular
+        working-directory: angular
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          npm ci
+          npm run build:prod
+
+      - name: Copy Angular into Host wwwroot
+        shell: pwsh
+        run: |
+          $dist = "angular/dist/verona-ng"
+          $wwwroot = "aspnet-core/src/SmartPos.Web.Host/wwwroot"
+          if (-not (Test-Path (Join-Path $dist "index.html"))) {
+            throw "Angular production build did not produce index.html"
+          }
+          New-Item -ItemType Directory -Force -Path $wwwroot | Out-Null
+          Copy-Item -Path (Join-Path $dist "*") -Destination $wwwroot -Recurse -Force
+
+      - name: Publish ASP.NET Host
+        run: dotnet publish aspnet-core/src/SmartPos.Web.Host/SmartPos.Web.Host.csproj -c Release -o publish/webhost
+
+      - name: Verify combined package
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "publish/webhost/SmartPos.Web.Host.dll")) {
+            throw "Published package is missing SmartPos.Web.Host.dll"
+          }
+          if (-not (Test-Path "publish/webhost/wwwroot/index.html")) {
+            throw "Published package is missing Angular index.html"
+          }
+
+      - name: Install Web Deploy
+        shell: pwsh
+        run: choco install webdeploy -y --no-progress
+
+      - name: Deploy to MonsterASP.NET
+        shell: pwsh
+        env:
+          WEBSITE_NAME: ${{ secrets.WEBSITE_NAME }}
+          SERVER_COMPUTER_NAME: ${{ secrets.SERVER_COMPUTER_NAME }}
+          SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
+          SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+          DEPLOY_SOURCE: ${{ github.workspace }}/publish/webhost
+        run: ./deploy/github_actions_deploy.ps1
