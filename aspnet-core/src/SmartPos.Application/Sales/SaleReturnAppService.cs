@@ -187,7 +187,7 @@ namespace SmartPos.Sales
             }
 
             var branch = await _branchRepository.FirstOrDefaultAsync(sale.BranchId);
-            var trackStock = branch == null || branch.BusinessType != BusinessType.Restaurant;
+            var trackStock = Branch.ShouldTrackStock(branch);
 
             if (trackStock)
             {
@@ -219,7 +219,7 @@ namespace SmartPos.Sales
             await _branchAccessChecker.EnsureCanAccessBranchAsync(saleReturn.BranchId);
 
             var branch = await _branchRepository.FirstOrDefaultAsync(saleReturn.BranchId);
-            var trackStock = branch == null || branch.BusinessType != BusinessType.Restaurant;
+            var trackStock = Branch.ShouldTrackStock(branch);
 
             foreach (var line in saleReturn.Lines.ToList())
             {

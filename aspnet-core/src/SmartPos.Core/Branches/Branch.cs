@@ -139,6 +139,26 @@ namespace SmartPos.Branches
         /// <summary>Business type for this location: Retail = 1, Restaurant = 2.</summary>
         public virtual BusinessType BusinessType { get; set; } = BusinessType.Retail;
 
+        /// <summary>
+        /// When true, this retail branch can sell without purchase/stock quantity.
+        /// Restaurant branches already skip stock tracking.
+        /// </summary>
+        public virtual bool AllowSaleWithoutStock { get; set; }
+
+        /// <summary>
+        /// Retail branches track stock unless AllowSaleWithoutStock is enabled.
+        /// A missing branch still tracks stock.
+        /// </summary>
+        public static bool ShouldTrackStock(Branch branch)
+        {
+            if (branch == null)
+            {
+                return true;
+            }
+
+            return branch.BusinessType != BusinessType.Restaurant && !branch.AllowSaleWithoutStock;
+        }
+
         /// <summary>Optional default dine-in service charge % applied for restaurant branches.</summary>
         public virtual decimal ServiceChargePercent { get; set; }
 

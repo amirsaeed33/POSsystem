@@ -591,6 +591,12 @@ export class ProductFormDialogComponent implements OnChanges {
         if (!this.isRestaurant && this.productId && (this.product.alertQuantityLimit == null || Number(this.product.alertQuantityLimit) < 0)) {
             return 'Alert quantity limit is required.';
         }
+        if (!this.isRestaurant && !this.productId && this.product.stockQuantity != null && Number(this.product.stockQuantity) < 0) {
+            return 'Current quantity cannot be negative.';
+        }
+        if (!this.isRestaurant && !this.productId && this.product.alertQuantityLimit != null && Number(this.product.alertQuantityLimit) < 0) {
+            return 'Alert quantity limit cannot be negative.';
+        }
         if (!this.product.categoryId) {
             return 'Category is required.';
         }
@@ -616,7 +622,7 @@ export class ProductFormDialogComponent implements OnChanges {
             profitPerUnit: 0,
             stockProfit: 0,
             stockQuantity: 0,
-            alertQuantityLimit: null as any,
+            alertQuantityLimit: 10,
             categoryId: null as any,
             brandId: null as any,
             unitId: null as any,

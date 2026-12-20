@@ -421,7 +421,10 @@ namespace SmartPos.Sales
                 if (branch.BusinessType != BusinessType.Restaurant)
                 {
                     await _branchStockManager.EnsureCanUseProductAtBranchAsync(branchId, lineInput.ProductId);
-                    await _branchStockManager.DecreaseAsync(branchId, lineInput.ProductId, lineInput.Quantity, product.Name);
+                    if (Branch.ShouldTrackStock(branch))
+                    {
+                        await _branchStockManager.DecreaseAsync(branchId, lineInput.ProductId, lineInput.Quantity, product.Name);
+                    }
                 }
 
                 var lineTotal = lineInput.Quantity * lineInput.UnitPrice;
@@ -522,7 +525,7 @@ namespace SmartPos.Sales
             var branch = await _branchRepository.FirstOrDefaultAsync(sale.BranchId);
             foreach (var line in sale.Lines.ToList())
             {
-                if (branch == null || branch.BusinessType != BusinessType.Restaurant)
+                if (Branch.ShouldTrackStock(branch))
                 {
                     await _branchStockManager.IncreaseAsync(sale.BranchId, line.ProductId, line.Quantity);
                 }

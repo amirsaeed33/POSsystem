@@ -2088,6 +2088,9 @@ namespace SmartPos.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<bool>("AllowSaleWithoutStock")
+                        .HasColumnType("bit");
+
                     b.Property<int>("AttendanceAutoCheckInRadiusFeet")
                         .HasColumnType("int")
                         .HasColumnName("AttendanceAutoCheckInRadiusGaz");

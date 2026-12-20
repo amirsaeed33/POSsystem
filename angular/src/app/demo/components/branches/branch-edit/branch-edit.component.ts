@@ -235,6 +235,7 @@ export class BranchEditComponent implements OnInit {
             discountPercent: this.branch.discountPercent ?? 0,
             discountAmount: this.branch.discountAmount ?? 0,
             businessType: this.branch.businessType ?? 1,
+            allowSaleWithoutStock: this.branch.businessType !== 2 && !!this.branch.allowSaleWithoutStock,
             serviceChargePercent: this.branch.serviceChargePercent ?? 0,
             autoAssignWaiterToTables: this.branch.autoAssignWaiterToTables !== false,
             dateFormat: this.branch.dateFormat || 'dd/MM/yyyy',
@@ -377,6 +378,7 @@ export class BranchEditComponent implements OnInit {
                 this.branch = {
                     ...branch,
                     businessType: branch.businessType ?? 1,
+                    allowSaleWithoutStock: !!branch.allowSaleWithoutStock,
                     serviceChargePercent: branch.serviceChargePercent ?? 0,
                     autoAssignWaiterToTables: branch.autoAssignWaiterToTables !== false,
                     latitude: branch.latitude ?? null,
@@ -493,6 +495,7 @@ export class BranchEditComponent implements OnInit {
             discountPercent: 0,
             discountAmount: 0,
             businessType: 1,
+            allowSaleWithoutStock: false,
             serviceChargePercent: 0,
             autoAssignWaiterToTables: true,
             dateFormat: 'dd/MM/yyyy',

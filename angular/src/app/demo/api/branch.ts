@@ -52,6 +52,8 @@ export interface BranchDto {
     discountPercent?: number;
     discountAmount?: number;
     businessType?: BusinessType;
+    /** When true, this retail branch can sell without purchase/stock quantity. */
+    allowSaleWithoutStock?: boolean;
     serviceChargePercent?: number;
     autoAssignWaiterToTables?: boolean;
     dateFormat?: string;
@@ -90,6 +92,8 @@ export interface CreateBranchDto {
     discountPercent?: number;
     discountAmount?: number;
     businessType?: BusinessType;
+    /** When true, this retail branch can sell without purchase/stock quantity. */
+    allowSaleWithoutStock?: boolean;
     serviceChargePercent?: number;
     autoAssignWaiterToTables?: boolean;
     companyTypeId?: number;

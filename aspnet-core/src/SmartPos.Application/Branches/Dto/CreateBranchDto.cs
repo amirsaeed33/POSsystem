@@ -85,6 +85,9 @@ namespace SmartPos.Branches.Dto
 
         public BusinessType BusinessType { get; set; } = BusinessType.Retail;
 
+        /// <summary>When true, this retail branch can sell without purchase/stock quantity.</summary>
+        public bool AllowSaleWithoutStock { get; set; }
+
         [Range(0, 100)]
         public decimal ServiceChargePercent { get; set; }
 

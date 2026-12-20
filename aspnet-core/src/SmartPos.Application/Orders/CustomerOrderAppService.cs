@@ -164,7 +164,7 @@ namespace SmartPos.Orders
                     }
 
                     var targetBranchId = targetBranch.Id;
-                    var isRestaurant = targetBranch.BusinessType == BusinessType.Restaurant;
+                    var isRestaurant = !Branch.ShouldTrackStock(targetBranch);
                     var branchCurrency = !string.IsNullOrWhiteSpace(targetBranch.CurrencyFormat) ? targetBranch.CurrencyFormat : "PKR";
 
                     var products = await _productRepository.GetAllIncluding(p => p.Category, p => p.Unit, p => p.Brand)
@@ -253,7 +253,7 @@ namespace SmartPos.Orders
                     }
 
                     var targetBranchId = targetBranch.Id;
-                    var isRestaurant = targetBranch.BusinessType == BusinessType.Restaurant;
+                    var isRestaurant = !Branch.ShouldTrackStock(targetBranch);
                     var branchCurrency = !string.IsNullOrWhiteSpace(targetBranch.CurrencyFormat) ? targetBranch.CurrencyFormat : "PKR";
 
                     var query = _productRepository.GetAllIncluding(p => p.Category, p => p.Unit, p => p.Brand)
@@ -373,7 +373,7 @@ namespace SmartPos.Orders
                     targetBranch = await _branchRepository.FirstOrDefaultAsync(b => b.IsActive);
                 }
 
-                var isRestaurant = targetBranch != null && targetBranch.BusinessType == BusinessType.Restaurant;
+                var isRestaurant = !Branch.ShouldTrackStock(targetBranch);
                 var price = product.Price;
                 var stockQty = isRestaurant ? 999m : 0m;
                 var inStock = true;
@@ -730,8 +730,8 @@ namespace SmartPos.Orders
                     var branchStock = await _branchStockRepository.FirstOrDefaultAsync(s => s.BranchId == branchId && s.ProductId == lineInput.ProductId);
                     var authoritativePrice = branchStock != null && branchStock.Price > 0 ? branchStock.Price : product.Price;
 
-                    // Non-restaurant online orders must not oversell available branch stock.
-                    if (branch.BusinessType != BusinessType.Restaurant)
+                    // Stock-tracked retail online orders must not oversell available branch stock.
+                    if (Branch.ShouldTrackStock(branch))
                     {
                         var available = branchStock?.Quantity ?? 0m;
                         if (available < lineInput.Quantity)

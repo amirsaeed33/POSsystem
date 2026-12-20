@@ -307,6 +307,7 @@ export class BranchFormDialogComponent implements OnChanges {
             discountPercent: this.branch.discountPercent ?? 0,
             discountAmount: this.branch.discountAmount ?? 0,
             businessType: this.branch.businessType ?? 1,
+            allowSaleWithoutStock: this.branch.businessType !== 2 && !!this.branch.allowSaleWithoutStock,
             serviceChargePercent: this.branch.serviceChargePercent ?? 0,
             autoAssignWaiterToTables: this.branch.autoAssignWaiterToTables !== false,
             companyTypeId: this.selectedCompanyTypeId || undefined,
@@ -429,6 +430,7 @@ export class BranchFormDialogComponent implements OnChanges {
             discountPercent: 0,
             discountAmount: 0,
             businessType: 1,
+            allowSaleWithoutStock: false,
             serviceChargePercent: 0,
             autoAssignWaiterToTables: true,
             latitude: null,
@@ -542,6 +544,7 @@ export class BranchFormDialogComponent implements OnChanges {
             .then((branch) => {
                 this.branch = {
                     ...branch,
+                    allowSaleWithoutStock: !!branch.allowSaleWithoutStock,
                     autoAssignWaiterToTables: branch.autoAssignWaiterToTables !== false,
                     latitude: branch.latitude ?? null,
                     longitude: branch.longitude ?? null,

@@ -181,6 +181,22 @@
             </span>
         </small>
 
+        <div class="formgrid grid" *ngIf="!productId && !isRestaurant && !isPermanentGroceryCategory">
+            <div class="field col-12 md:col-6 flex flex-column gap-2">
+                <label for="productStock" class="font-medium">Current Quantity</label>
+                <p-inputNumber inputId="productStock" [(ngModel)]="product.stockQuantity"
+                    [min]="0" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full"
+                    [disabled]="saving"></p-inputNumber>
+                <small class="text-500">Quantity currently on the shelf. Purchases and stock adjustments can update this later.</small>
+            </div>
+            <div class="field col-12 md:col-6 flex flex-column gap-2">
+                <label for="alertLimitCreate" class="font-medium">Alert Quantity Limit</label>
+                <p-inputNumber inputId="alertLimitCreate" [(ngModel)]="product.alertQuantityLimit"
+                    [min]="0" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full"
+                    [disabled]="saving"></p-inputNumber>
+            </div>
+        </div>
+
         <div class="flex flex-column gap-2" *ngIf="productId && !isRestaurant">
             <label for="alertLimit" class="font-medium">Alert Quantity Limit <span class="p-error">*</span></label>
             <p-inputNumber inputId="alertLimit" [(ngModel)]="product.alertQuantityLimit"

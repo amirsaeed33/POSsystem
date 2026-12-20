@@ -132,6 +132,7 @@ export class PosComponent implements OnInit, OnDestroy {
 
     // Restaurant Mode
     isRestaurantMode = false;
+    allowSaleWithoutStock = false;
     serviceChargePercent = 0;
     orderType: 'dineIn' | 'takeaway' = 'dineIn';
     /** When set (e.g. Foodpanda), order runs as takeaway with that partner as customer. */
@@ -403,6 +404,10 @@ export class PosComponent implements OnInit, OnDestroy {
         this.selectedDeliveryAreaId = null;
         this.deliveryAddress = '';
         this.deliveryLandmark = '';
+    }
+
+    get skipStockCheck(): boolean {
+        return this.isRestaurantMode || this.allowSaleWithoutStock;
     }
 
     get isWaiter(): boolean {
@@ -1159,6 +1164,7 @@ export class PosComponent implements OnInit, OnDestroy {
         this.discountPercent = branch?.discountPercent ?? 0;
         this.discountAmount = branch?.discountAmount ?? 0;
         this.isRestaurantMode = branch?.businessType === 2;
+        this.allowSaleWithoutStock = !!branch?.allowSaleWithoutStock;
         this.serviceChargePercent = branch?.serviceChargePercent ?? 0;
 
         if (this.isRestaurantMode && branch?.id) {
@@ -4561,7 +4567,7 @@ export class PosComponent implements OnInit, OnDestroy {
             : null;
 
         if (existing) {
-            if (!this.isRestaurantMode && existing.quantity + 1 > (product.stockQuantity || 0)) {
+            if (!this.skipStockCheck && existing.quantity + 1 > (product.stockQuantity || 0)) {
                 this.messageService.add({
                     severity: 'warn',
                     summary: 'Stock',
@@ -4580,7 +4586,7 @@ export class PosComponent implements OnInit, OnDestroy {
             return;
         }
 
-        if (!this.isRestaurantMode && (product.stockQuantity || 0) < 1) {
+        if (!this.skipStockCheck && (product.stockQuantity || 0) < 1) {
             this.messageService.add({
                 severity: 'warn',
                 summary: 'Stock',
@@ -4811,7 +4817,7 @@ export class PosComponent implements OnInit, OnDestroy {
     }
 
     private applyQty(line: PosCartLine, qty: number): void {
-        if (!this.isRestaurantMode && qty > line.stockQuantity) {
+        if (!this.skipStockCheck && qty > line.stockQuantity) {
             this.messageService.add({
                 severity: 'warn',
                 summary: 'Stock',

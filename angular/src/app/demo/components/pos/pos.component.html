@@ -423,14 +423,14 @@
                             class="pos-menu-tile"
                             *ngFor="let product of filteredMenuProducts"
                             [class.in-cart]="getMenuCartQty(product.id) > 0"
-                            [class.out-of-stock]="!isRestaurantMode && (product.stockQuantity || 0) <= 0"
+                            [class.out-of-stock]="!skipStockCheck && (product.stockQuantity || 0) <= 0"
                             [title]="product.name + ' — ' + (getUnitPrice(product) | number: '1.2-2')"
                         >
                             <button
                                 type="button"
                                 class="pos-menu-tile-main"
                                 (click)="bumpMenuProduct(product, 1, $event)"
-                                [disabled]="scanning || saving || (!isRestaurantMode && (product.stockQuantity || 0) <= 0)"
+                                [disabled]="scanning || saving || (!skipStockCheck && (product.stockQuantity || 0) <= 0)"
                             >
                                 <div class="pos-menu-tile-media">
                                     <img
@@ -444,7 +444,7 @@
                                     </span>
                                     <span
                                         class="pos-menu-tile-stock-badge"
-                                        *ngIf="!isRestaurantMode"
+                                        *ngIf="!skipStockCheck"
                                         [class.is-oos]="(product.stockQuantity || 0) <= 0"
                                     >
                                         {{ (product.stockQuantity || 0) <= 0 ? 'OOS' : (product.stockQuantity || 0) }}
@@ -476,7 +476,7 @@
                                     type="button"
                                     class="pos-menu-qty-btn add"
                                     (click)="bumpMenuProduct(product, 1, $event)"
-                                    [disabled]="scanning || saving || (!isRestaurantMode && (product.stockQuantity || 0) <= getMenuCartQty(product.id))"
+                                    [disabled]="scanning || saving || (!skipStockCheck && (product.stockQuantity || 0) <= getMenuCartQty(product.id))"
                                     title="Increase quantity"
                                     aria-label="Increase quantity"
                                 >
@@ -575,7 +575,7 @@
                                         <span>{{ line.kitchenNotes }}</span>
                                     </div>
                                     <div class="mt-1 flex align-items-center gap-2">
-                                        <small class="text-500" *ngIf="!isRestaurantMode">Stock: {{ line.stockQuantity }}</small>
+                                        <small class="text-500" *ngIf="!skipStockCheck">Stock: {{ line.stockQuantity }}</small>
                                         <span
                                             *ngIf="isRestaurantMode && line.isSentToKitchen && line.printedQuantity && line.quantity < line.printedQuantity"
                                             class="text-xs text-red-700 bg-red-50 px-2 py-0.5 border-round font-semibold flex align-items-center gap-1"
@@ -730,7 +730,7 @@
                                     <span>{{ line.kitchenNotes }}</span>
                                 </div>
                                 <div class="mt-1 flex align-items-center gap-2">
-                                    <small class="text-500" *ngIf="!isRestaurantMode">Stock: {{ line.stockQuantity }}</small>
+                                    <small class="text-500" *ngIf="!skipStockCheck">Stock: {{ line.stockQuantity }}</small>
                                     <span
                                         *ngIf="isRestaurantMode && line.isSentToKitchen && line.printedQuantity && line.quantity < line.printedQuantity"
                                         class="text-xs text-red-700 bg-red-50 px-2 py-0.5 border-round font-semibold flex align-items-center gap-1"

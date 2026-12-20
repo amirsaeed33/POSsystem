@@ -106,6 +106,7 @@ namespace SmartPos.Branches
             branch.DateFormat = string.IsNullOrWhiteSpace(input.DateFormat) ? "dd/MM/yyyy" : input.DateFormat.Trim();
             branch.CurrencyFormat = string.IsNullOrWhiteSpace(input.CurrencyFormat) ? "PKR" : input.CurrencyFormat.Trim();
             branch.BusinessType = input.BusinessType;
+            branch.AllowSaleWithoutStock = input.BusinessType != BusinessType.Restaurant && input.AllowSaleWithoutStock;
             branch.ServiceChargePercent = Math.Max(0, input.ServiceChargePercent);
             branch.AutoAssignWaiterToTables = input.AutoAssignWaiterToTables;
             branch.TenantId = AbpSession.TenantId;
@@ -195,6 +196,7 @@ namespace SmartPos.Branches
             branch.DiscountPercent = Math.Max(0, input.DiscountPercent);
             branch.DiscountAmount = Math.Max(0, input.DiscountAmount);
             branch.BusinessType = input.BusinessType;
+            branch.AllowSaleWithoutStock = input.BusinessType != BusinessType.Restaurant && input.AllowSaleWithoutStock;
             branch.ServiceChargePercent = Math.Max(0, input.ServiceChargePercent);
             branch.AutoAssignWaiterToTables = input.AutoAssignWaiterToTables;
             branch.DateFormat = string.IsNullOrWhiteSpace(input.DateFormat) ? "dd/MM/yyyy" : input.DateFormat.Trim();

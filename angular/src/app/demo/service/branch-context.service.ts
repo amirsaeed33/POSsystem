@@ -44,6 +44,18 @@ export class BranchContextService {
         return Number(branch.businessType) === 2;
     }
 
+    /** Retail POS/sales skip quantity checks when the branch sells without purchase stock. */
+    tracksStock(): boolean {
+        const branch = this.currentBranchSubject.value;
+        if (!branch) {
+            return true;
+        }
+        if (Number(branch.businessType) === 2) {
+            return false;
+        }
+        return !branch.allowSaleWithoutStock;
+    }
+
     /** True when the selected branch is Approved (or none selected). */
     isCurrentBranchApproved(): boolean {
         const branch = this.currentBranchSubject.value;
