@@ -6,6 +6,7 @@ import { RippleModule } from 'primeng/ripple';
 import { InputTextModule } from 'primeng/inputtext';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { TableModule } from 'primeng/table';
+import { TabViewModule } from 'primeng/tabview';
 import { DialogModule } from 'primeng/dialog';
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
@@ -17,6 +18,7 @@ import { StockAdjustmentsRoutingModule } from './stock-adjustments-routing.modul
 import { StockAdjustmentListComponent } from './stock-adjustment-list.component';
 import { StockAdjustmentFormDialogComponent } from './stock-adjustment-form-dialog.component';
 import { StockAdjustmentViewDialogComponent } from './stock-adjustment-view-dialog.component';
+import { StockCountTabComponent } from './stock-count-tab.component';
 
 @NgModule({
     imports: [
@@ -28,6 +30,7 @@ import { StockAdjustmentViewDialogComponent } from './stock-adjustment-view-dial
         InputTextModule,
         InputNumberModule,
         TableModule,
+        TabViewModule,
         DialogModule,
         ToastModule,
         TooltipModule,
@@ -40,6 +43,7 @@ import { StockAdjustmentViewDialogComponent } from './stock-adjustment-view-dial
         StockAdjustmentListComponent,
         StockAdjustmentFormDialogComponent,
         StockAdjustmentViewDialogComponent,
+        StockCountTabComponent,
     ],
 })
 export class StockAdjustmentsModule {}

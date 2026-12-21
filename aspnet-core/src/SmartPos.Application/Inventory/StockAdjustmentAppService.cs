@@ -24,6 +24,8 @@ namespace SmartPos.Inventory
         private readonly IRepository<StockAdjustmentLine> _lineRepository;
         private readonly IRepository<Product> _productRepository;
         private readonly IRepository<User, long> _userRepository;
+        private readonly IRepository<Branch> _branchRepository;
+        private readonly IRepository<BranchStock> _branchStockRepository;
         private readonly IBranchAccessChecker _branchAccessChecker;
         private readonly IBranchContext _branchContext;
         private readonly IBranchStockManager _branchStockManager;
@@ -33,6 +35,8 @@ namespace SmartPos.Inventory
             IRepository<StockAdjustmentLine> lineRepository,
             IRepository<Product> productRepository,
             IRepository<User, long> userRepository,
+            IRepository<Branch> branchRepository,
+            IRepository<BranchStock> branchStockRepository,
             IBranchAccessChecker branchAccessChecker,
             IBranchContext branchContext,
             IBranchStockManager branchStockManager)
@@ -41,6 +45,8 @@ namespace SmartPos.Inventory
             _lineRepository = lineRepository;
             _productRepository = productRepository;
             _userRepository = userRepository;
+            _branchRepository = branchRepository;
+            _branchStockRepository = branchStockRepository;
             _branchAccessChecker = branchAccessChecker;
             _branchContext = branchContext;
             _branchStockManager = branchStockManager;
@@ -166,6 +172,136 @@ namespace SmartPos.Inventory
             }
 
             await _adjustmentRepository.DeleteAsync(entity);
+        }
+
+        public async Task<List<StockCountSheetItemDto>> GetCountSheetAsync()
+        {
+            var branchId = await _branchAccessChecker.RequireEffectiveBranchIdAsync();
+            return await LoadCountSheetAsync(branchId);
+        }
+
+        public async Task<StockAdjustmentDto> ApplyCountAsync(ApplyStockCountDto input)
+        {
+            if (input?.Lines == null || !input.Lines.Any())
+            {
+                throw new UserFriendlyException("Add at least one product line.");
+            }
+
+            var branchId = await _branchAccessChecker.RequireEffectiveBranchIdAsync();
+            var sheet = await LoadCountSheetAsync(branchId);
+            var sheetMap = sheet.ToDictionary(x => x.ProductId);
+            var seenProductIds = new HashSet<int>();
+            var adjustmentLines = new List<CreateStockAdjustmentLineDto>();
+
+            foreach (var lineInput in input.Lines)
+            {
+                if (!seenProductIds.Add(lineInput.ProductId))
+                {
+                    throw new UserFriendlyException("Each product can appear only once on the count sheet.");
+                }
+
+                if (lineInput.CountedQuantity < 0)
+                {
+                    throw new UserFriendlyException("Counted quantity cannot be negative.");
+                }
+
+                if (!sheetMap.ContainsKey(lineInput.ProductId))
+                {
+                    throw new UserFriendlyException("One or more products are not available for stock count at this branch.");
+                }
+
+                var currentQty = await _branchStockManager.GetQuantityAsync(branchId, lineInput.ProductId);
+                var quantityChange = lineInput.CountedQuantity - currentQty;
+                if (quantityChange == 0)
+                {
+                    continue;
+                }
+
+                adjustmentLines.Add(new CreateStockAdjustmentLineDto
+                {
+                    ProductId = lineInput.ProductId,
+                    QuantityChange = quantityChange
+                });
+            }
+
+            if (!adjustmentLines.Any())
+            {
+                throw new UserFriendlyException("No quantity changes to save.");
+            }
+
+            return await CreateAsync(new CreateStockAdjustmentDto
+            {
+                AdjustmentDate = input.AdjustmentDate,
+                Reason = StockAdjustmentReasons.Recount,
+                Notes = input.Notes,
+                Lines = adjustmentLines
+            });
+        }
+
+        private async Task<List<StockCountSheetItemDto>> LoadCountSheetAsync(int branchId)
+        {
+            var branch = await _branchRepository.GetAll()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == branchId);
+            var isRestaurant = branch != null && branch.BusinessType == BusinessType.Restaurant;
+
+            var branchStocks = _branchStockRepository.GetAll().AsNoTracking();
+            var query = _productRepository.GetAll()
+                .AsNoTracking()
+                .Where(p => !p.IsDeal)
+                .WhereVisibleToBranch(branchStocks, branchId);
+
+            if (!isRestaurant)
+            {
+                query = query.Where(p => (p.Barcode == null || !p.Barcode.StartsWith("GROCERY-")) && p.Name != "Grocery");
+            }
+
+            var products = await query
+                .Select(p => new
+                {
+                    p.Id,
+                    p.Name,
+                    p.Barcode,
+                    CategoryName = p.Category != null ? p.Category.Name : null
+                })
+                .OrderBy(p => p.Name)
+                .ToListAsync();
+
+            if (isRestaurant)
+            {
+                products = products
+                    .Where(p => PermanentGrocery.IsInventoryProduct(p.Barcode, p.Name, p.CategoryName))
+                    .ToList();
+            }
+
+            var productIds = products.Select(p => p.Id).ToList();
+            var quantityMap = await LoadBranchQuantitiesAsync(branchId, productIds);
+
+            return products.Select(p => new StockCountSheetItemDto
+            {
+                ProductId = p.Id,
+                ProductName = p.Name,
+                Barcode = p.Barcode,
+                CurrentQuantity = quantityMap.TryGetValue(p.Id, out var qty) ? qty : 0
+            }).ToList();
+        }
+
+        private async Task<Dictionary<int, decimal>> LoadBranchQuantitiesAsync(int branchId, List<int> productIds)
+        {
+            if (productIds == null || productIds.Count == 0)
+            {
+                return new Dictionary<int, decimal>();
+            }
+
+            var rows = await _branchStockRepository.GetAll()
+                .AsNoTracking()
+                .Where(x => x.BranchId == branchId && productIds.Contains(x.ProductId))
+                .Select(x => new { x.ProductId, x.Quantity })
+                .ToListAsync();
+
+            return rows
+                .GroupBy(x => x.ProductId)
+                .ToDictionary(g => g.Key, g => g.First().Quantity);
         }
 
         private async Task<StockAdjustmentDto> MapAsync(StockAdjustment entity)

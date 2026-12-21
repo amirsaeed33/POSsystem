@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Abp.Application.Services;
 using Abp.Application.Services.Dto;
@@ -14,5 +15,9 @@ namespace SmartPos.Inventory
         Task<PagedResultDto<StockAdjustmentDto>> GetAllAsync(PagedStockAdjustmentResultRequestDto input);
 
         Task DeleteAsync(EntityDto<int> input);
+
+        Task<List<StockCountSheetItemDto>> GetCountSheetAsync();
+
+        Task<StockAdjustmentDto> ApplyCountAsync(ApplyStockCountDto input);
     }
 }

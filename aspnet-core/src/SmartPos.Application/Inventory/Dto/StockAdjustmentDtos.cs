@@ -57,4 +57,36 @@ namespace SmartPos.Inventory.Dto
     {
         public string Keyword { get; set; }
     }
+
+    public class StockCountSheetItemDto
+    {
+        public int ProductId { get; set; }
+
+        public string ProductName { get; set; }
+
+        public string Barcode { get; set; }
+
+        public decimal CurrentQuantity { get; set; }
+    }
+
+    public class ApplyStockCountDto
+    {
+        public DateTime AdjustmentDate { get; set; }
+
+        [StringLength(StockAdjustment.MaxNotesLength)]
+        public string Notes { get; set; }
+
+        [Required]
+        [MinLength(1)]
+        public List<ApplyStockCountLineDto> Lines { get; set; }
+    }
+
+    public class ApplyStockCountLineDto
+    {
+        [Required]
+        public int ProductId { get; set; }
+
+        /// <summary>Physical / counted quantity. Server stores the difference from current branch stock.</summary>
+        public decimal CountedQuantity { get; set; }
+    }
 }

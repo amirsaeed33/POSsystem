@@ -1,0 +1,133 @@
+<div class="grid formgrid p-fluid mb-3">
+    <div class="field col-12 md:col-4">
+        <label for="countAdjustmentDate">Count Date <span class="text-red-500">*</span></label>
+        <input
+            pInputText
+            id="countAdjustmentDate"
+            type="date"
+            [(ngModel)]="adjustmentDate"
+        />
+    </div>
+    <div class="field col-12 md:col-8">
+        <label for="countNotes">Notes</label>
+        <input
+            pInputText
+            id="countNotes"
+            type="text"
+            maxlength="512"
+            [(ngModel)]="notes"
+            placeholder="Optional notes for this recount"
+        />
+    </div>
+</div>
+
+<div class="flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+    <div class="flex flex-wrap gap-2 align-items-center">
+        <span class="p-input-icon-left w-full sm:w-20rem">
+            <i class="pi pi-search"></i>
+            <input
+                pInputText
+                type="text"
+                class="w-full"
+                placeholder="Search products"
+                [(ngModel)]="keyword"
+            />
+        </span>
+        <span class="text-600">
+            {{ changedCount }} product{{ changedCount === 1 ? '' : 's' }} changed
+        </span>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <button
+            pButton
+            pRipple
+            type="button"
+            icon="pi pi-refresh"
+            label="Reset"
+            class="p-button-outlined"
+            [disabled]="loading || saving || !hasUnsavedChanges()"
+            (click)="resetCounts()"
+        ></button>
+        <button
+            pButton
+            pRipple
+            type="button"
+            icon="pi pi-check"
+            label="Save Count"
+            class="p-button-primary font-semibold"
+            [loading]="saving"
+            [disabled]="loading || !canCreate || changedCount === 0"
+            [pTooltip]="!canCreate ? 'You do not have permission to Create' : ''"
+            tooltipPosition="top"
+            (click)="save()"
+        ></button>
+    </div>
+</div>
+
+<p-table
+    [value]="filteredRows"
+    [paginator]="true"
+    [rows]="25"
+    [showCurrentPageReport]="true"
+    responsiveLayout="scroll"
+    [loading]="loading"
+    currentPageReportTemplate="Showing {first} to {last} of {totalRecords} entries"
+    [rowsPerPageOptions]="[10, 25, 50, 100]"
+    dataKey="productId"
+    styleClass="stock-count-table"
+>
+    <ng-template pTemplate="header">
+        <tr>
+            <th pSortableColumn="productName">
+                Product <p-sortIcon field="productName"></p-sortIcon>
+            </th>
+            <th pSortableColumn="barcode">
+                Barcode <p-sortIcon field="barcode"></p-sortIcon>
+            </th>
+            <th pSortableColumn="currentQuantity" class="text-right" style="width: 8rem">
+                Current Qty <p-sortIcon field="currentQuantity"></p-sortIcon>
+            </th>
+            <th class="text-right" style="width: 9rem">New Qty</th>
+            <th class="text-right" style="width: 7rem">Difference</th>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-row>
+        <tr [class.surface-100]="hasQuantityChange(row)">
+            <td>{{ row.productName }}</td>
+            <td>{{ row.barcode || '—' }}</td>
+            <td class="text-right">{{ row.currentQuantity }}</td>
+            <td>
+                <p-inputNumber
+                    [(ngModel)]="row.newQuantity"
+                    (ngModelChange)="onNewQuantityChange(row, $event)"
+                    (onInput)="onNewQuantityInput(row, $event)"
+                    [min]="0"
+                    [minFractionDigits]="0"
+                    [maxFractionDigits]="2"
+                    [showButtons]="false"
+                    [disabled]="!canCreate || saving"
+                    styleClass="w-full"
+                    inputStyleClass="text-right"
+                ></p-inputNumber>
+            </td>
+            <td
+                class="text-right font-semibold"
+                [class.text-green-500]="difference(row) > 0"
+                [class.text-red-500]="difference(row) < 0"
+            >
+                {{ differenceLabel(row) }}
+            </td>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+        <tr>
+            <td colspan="5" class="text-center p-4">
+                <div class="text-500">No products found</div>
+            </td>
+        </tr>
+    </ng-template>
+</p-table>
+
+<small class="text-500 block mt-2">
+    Enter the counted quantity. Saving records a recount adjustment for changed products only.
+</small>

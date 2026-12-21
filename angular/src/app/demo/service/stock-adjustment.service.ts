@@ -2,11 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+    ApplyStockCountDto,
     CreateStockAdjustmentDto,
     PagedResultDto,
     PagedStockAdjustmentResultRequestDto,
     StockAdjustmentDto,
     StockAdjustmentLineDto,
+    StockCountSheetItemDto,
 } from '../api/stock-adjustment';
 import { environment } from '../../../environments/environment';
 
@@ -70,6 +72,36 @@ export class StockAdjustmentService {
         );
         return this.mapAdjustment(
             this.unwrap(res, 'Failed to create stock adjustment')
+        );
+    }
+
+    async getCountSheet(): Promise<StockCountSheetItemDto[]> {
+        const res: any = await firstValueFrom(
+            this.http.get<any>(`${this.apiUrl}/GetCountSheet`)
+        );
+        const result = this.unwrap(res, 'Failed to load stock count sheet');
+        const items = Array.isArray(result) ? result : result?.items || [];
+        return items.map((item: any) => ({
+            productId: item.productId,
+            productName: item.productName,
+            barcode: item.barcode,
+            currentQuantity: item.currentQuantity ?? 0,
+        }));
+    }
+
+    async applyCount(input: ApplyStockCountDto): Promise<StockAdjustmentDto> {
+        const res: any = await firstValueFrom(
+            this.http.post<any>(`${this.apiUrl}/ApplyCount`, {
+                adjustmentDate: this.toApiDate(input.adjustmentDate),
+                notes: input.notes,
+                lines: (input.lines || []).map((line) => ({
+                    productId: line.productId,
+                    countedQuantity: line.countedQuantity,
+                })),
+            })
+        );
+        return this.mapAdjustment(
+            this.unwrap(res, 'Failed to save stock count')
         );
     }
 

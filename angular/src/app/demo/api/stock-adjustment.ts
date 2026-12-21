@@ -45,3 +45,21 @@ export interface PagedResultDto<T> {
     items: T[];
     totalCount: number;
 }
+
+export interface StockCountSheetItemDto {
+    productId: number;
+    productName: string;
+    barcode?: string;
+    currentQuantity: number;
+}
+
+export interface ApplyStockCountLineDto {
+    productId: number;
+    countedQuantity: number;
+}
+
+export interface ApplyStockCountDto {
+    adjustmentDate: string | Date;
+    notes?: string;
+    lines: ApplyStockCountLineDto[];
+}
