@@ -388,6 +388,12 @@ namespace SmartPos.Restaurant
 
             foreach (var lDto in input.Lines)
             {
+                lDto.Quantity = Math.Round(lDto.Quantity, 2, MidpointRounding.AwayFromZero);
+                if (lDto.Quantity <= 0)
+                {
+                    throw new UserFriendlyException("Quantity must be greater than zero.");
+                }
+
                 var lineTotal = Math.Round(lDto.Quantity * lDto.UnitPrice, 2);
                 subTotal += lineTotal;
 

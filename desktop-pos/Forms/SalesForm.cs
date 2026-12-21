@@ -718,8 +718,10 @@ public sealed class SalesForm : Form
     private void AddProduct(PosProductDto product)
     {
         var existing = _cart.FirstOrDefault(x => x.ProductId == product.Id);
+        var allowDecimal = AllowsDecimalQty();
+        var minAddQty = SaleQuantityRules.MinQty(allowDecimal);
         var nextQty = (existing?.Quantity ?? 0) + 1;
-        if (!CanUseStock(product.StockQuantity, nextQty))
+        if (!CanUseStock(product.StockQuantity, existing == null ? minAddQty : nextQty))
         {
             ShowStatus($"Not enough stock for {product.Name}.");
             return;
@@ -727,11 +729,17 @@ public sealed class SalesForm : Form
 
         if (existing == null)
         {
+            var initialQty = 1m;
+            if (!SessionContext.IsRestaurant && allowDecimal && product.StockQuantity > 0 && product.StockQuantity < 1)
+            {
+                initialQty = SaleQuantityRules.Round(product.StockQuantity, true);
+            }
+
             _cart.Add(new CartLine
             {
                 ProductId = product.Id,
                 Name = product.Name ?? $"Product {product.Id}",
-                Quantity = 1,
+                Quantity = initialQty,
                 RetailPrice = product.Price,
                 WholesalePrice = product.WholesalePrice,
                 UnitPrice = ResolveUnitPrice(product.Price, product.WholesalePrice),
@@ -755,7 +763,7 @@ public sealed class SalesForm : Form
             return;
         }
 
-        var next = line.Quantity + delta;
+        var next = SaleQuantityRules.Round(line.Quantity + delta, AllowsDecimalQty());
         if (next <= 0)
         {
             _cart.Remove(line);
@@ -773,6 +781,34 @@ public sealed class SalesForm : Form
         RenderCart();
     }
 
+    private void SetQuantity(int productId, decimal quantity)
+    {
+        var line = _cart.FirstOrDefault(x => x.ProductId == productId);
+        if (line == null)
+        {
+            return;
+        }
+
+        var allowDecimal = AllowsDecimalQty();
+        var next = SaleQuantityRules.Round(quantity, allowDecimal);
+        if (next < SaleQuantityRules.MinQty(allowDecimal))
+        {
+            _cart.Remove(line);
+            RenderCart();
+            return;
+        }
+
+        if (!CanUseStock(line.StockQuantity, next))
+        {
+            ShowStatus($"Not enough stock for {line.Name}.");
+            RenderCart();
+            return;
+        }
+
+        line.Quantity = next;
+        RenderCart();
+    }
+
     private void RemoveLine(int productId)
     {
         _cart.RemoveAll(x => x.ProductId == productId);
@@ -781,9 +817,22 @@ public sealed class SalesForm : Form
 
     private void RepriceCart()
     {
+        var allowDecimal = AllowsDecimalQty();
+        var roundedWholesaleQty = false;
         foreach (var line in _cart)
         {
             line.UnitPrice = ResolveUnitPrice(line.RetailPrice, line.WholesalePrice);
+            var nextQty = SaleQuantityRules.Round(line.Quantity, allowDecimal);
+            if (nextQty != line.Quantity)
+            {
+                line.Quantity = Math.Max(SaleQuantityRules.MinQty(allowDecimal), nextQty);
+                roundedWholesaleQty = true;
+            }
+        }
+
+        if (roundedWholesaleQty)
+        {
+            ShowStatus("Wholesale quantity was rounded to a whole number.");
         }
 
         RenderCart();
@@ -795,12 +844,13 @@ public sealed class SalesForm : Form
         _cartPanel.Controls.Clear();
         foreach (var line in _cart)
         {
-            var control = new CartLineControl(line.ProductId, line.Name, line.Quantity, line.UnitPrice)
+            var control = new CartLineControl(line.ProductId, line.Name, line.Quantity, line.UnitPrice, AllowsDecimalQty())
             {
                 Width = Math.Max(240, _cartPanel.ClientSize.Width - 8)
             };
             control.IncreaseClicked += (_, id) => ChangeQuantity(id, 1);
             control.DecreaseClicked += (_, id) => ChangeQuantity(id, -1);
+            control.QuantityCommitted += (_, qty) => SetQuantity(line.ProductId, qty);
             _cartPanel.Controls.Add(control);
         }
 
@@ -865,6 +915,19 @@ public sealed class SalesForm : Form
         {
             ShowStatus("Add at least one product to the cart.");
             return;
+        }
+
+        var allowDecimal = AllowsDecimalQty();
+        foreach (var line in _cart)
+        {
+            line.Quantity = SaleQuantityRules.Round(line.Quantity, allowDecimal);
+            if (line.Quantity < SaleQuantityRules.MinQty(allowDecimal))
+            {
+                ShowStatus(allowDecimal
+                    ? "Quantity must be greater than zero."
+                    : "Wholesale quantity must be a whole number.");
+                return;
+            }
         }
 
         SetBusy(true, "Completing sale...");
@@ -946,6 +1009,12 @@ public sealed class SalesForm : Form
         }
 
         return retailPrice;
+    }
+
+    private bool AllowsDecimalQty()
+    {
+        var customer = _customerCombo.SelectedItem as PosCustomerDto;
+        return SaleQuantityRules.AllowsDecimal(customer?.CustomerType ?? 0);
     }
 
     private bool CanUseStock(decimal stockQuantity, decimal requested)

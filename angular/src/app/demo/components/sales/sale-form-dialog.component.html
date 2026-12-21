@@ -108,9 +108,10 @@
                             <td class="p-2">
                                 <p-inputNumber
                                     [(ngModel)]="line.quantity"
-                                    [min]="0.01"
+                                    [min]="qtyMin"
+                                    mode="decimal"
                                     [minFractionDigits]="0"
-                                    [maxFractionDigits]="2"
+                                    [maxFractionDigits]="qtyMaxFractionDigits"
                                     [showButtons]="false"
                                     styleClass="w-full"
                                 ></p-inputNumber>

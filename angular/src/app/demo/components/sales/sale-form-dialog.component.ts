@@ -18,6 +18,12 @@ import { ProductDto } from 'src/app/demo/api/product';
 import { CustomerDto, CustomerType } from 'src/app/demo/api/customer';
 import { BranchContextService } from 'src/app/demo/service/branch-context.service';
 import { SaleService } from 'src/app/demo/service/sale.service';
+import {
+    allowsDecimalSaleQty,
+    minSaleQty,
+    qtyMaxFractionDigits,
+    roundSaleQty,
+} from 'src/app/demo/utils/sale-qty';
 
 @Component({
     selector: 'app-sale-form-dialog',
@@ -218,12 +224,38 @@ export class SaleFormDialogComponent implements OnChanges {
         });
     }
 
+    get allowDecimalQty(): boolean {
+        const customer = this.customers.find((c) => c.id === this.sale.customerId);
+        return allowsDecimalSaleQty(customer?.customerType);
+    }
+
+    get qtyMin(): number {
+        return minSaleQty(this.allowDecimalQty);
+    }
+
+    get qtyMaxFractionDigits(): number {
+        return qtyMaxFractionDigits(this.allowDecimalQty);
+    }
+
     onCustomerSelected(): void {
+        let roundedWholesaleQty = false;
         (this.sale.lines || []).forEach((line) => {
             if (line.productId) {
                 this.applyUnitPrice(line);
             }
+            const nextQty = roundSaleQty(line.quantity || 0, this.allowDecimalQty);
+            if (nextQty !== line.quantity) {
+                line.quantity = Math.max(this.qtyMin, nextQty);
+                roundedWholesaleQty = true;
+            }
         });
+        if (roundedWholesaleQty) {
+            this.messageService.add({
+                severity: 'info',
+                summary: 'Quantity',
+                detail: 'Wholesale quantity was rounded to a whole number.',
+            });
+        }
     }
 
     onProductSelected(line: CreateSaleLineDto): void {
@@ -375,11 +407,14 @@ export class SaleFormDialogComponent implements OnChanges {
         }
 
         for (const line of lines) {
-            if ((line.quantity || 0) <= 0) {
+            line.quantity = roundSaleQty(line.quantity || 0, this.allowDecimalQty);
+            if ((line.quantity || 0) < this.qtyMin) {
                 this.messageService.add({
                     severity: 'warn',
                     summary: 'Validation',
-                    detail: 'Quantity must be greater than zero',
+                    detail: this.allowDecimalQty
+                        ? 'Quantity must be greater than zero'
+                        : 'Wholesale quantity must be a whole number',
                 });
                 return;
             }

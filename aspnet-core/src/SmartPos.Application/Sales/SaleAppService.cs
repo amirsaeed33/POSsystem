@@ -400,10 +400,7 @@ namespace SmartPos.Sales
             decimal subTotal = 0;
             foreach (var lineInput in input.Lines)
             {
-                if (lineInput.Quantity <= 0)
-                {
-                    throw new UserFriendlyException("Quantity must be greater than zero.");
-                }
+                lineInput.Quantity = SaleQuantityRules.Normalize(lineInput.Quantity, customer.CustomerType);
 
                 var product = await _productRepository.GetAllIncluding(x => x.Category)
                     .FirstOrDefaultAsync(p => p.Id == lineInput.ProductId);

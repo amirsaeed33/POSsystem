@@ -53,6 +53,12 @@ import {
     DeliveryRiderStatusDto,
 } from 'src/app/demo/api/customer-order';
 import { findProductImageNear, flyToCart } from 'src/app/demo/utils/fly-to-cart';
+import {
+    allowsDecimalSaleQty,
+    minSaleQty,
+    qtyMaxFractionDigits,
+    roundSaleQty,
+} from 'src/app/demo/utils/sale-qty';
 
 /** POS third-party delivery channel (runs as takeaway with a named customer). */
 export type PosThirdPartyChannel = 'foodpanda' | null;
@@ -1477,9 +1483,7 @@ export class PosComponent implements OnInit, OnDestroy {
         }
         this.customerId = profile.id;
         // Reprice only — do not call onCustomerSelected() (focus/side-effects).
-        for (const line of this.cart) {
-            line.unitPrice = this.resolveUnitPrice(line.retailPrice, line.wholesalePrice);
-        }
+        this.applyCustomerPricingAndQtyRules();
         void this.loadSavedAddressesForPosCustomer();
         if (!this.cart.length && cartSnapshot.length) {
             this.cart = cartSnapshot;
@@ -4576,7 +4580,7 @@ export class PosComponent implements OnInit, OnDestroy {
                 this.pendingFlySource = null;
                 return;
             }
-            existing.quantity += 1;
+            existing.quantity = this.normalizeLineQty(existing, existing.quantity + 1);
             existing.retailPrice = retailPrice;
             existing.wholesalePrice = wholesalePrice;
             existing.unitPrice = unitPrice;
@@ -4586,7 +4590,9 @@ export class PosComponent implements OnInit, OnDestroy {
             return;
         }
 
-        if (!this.skipStockCheck && (product.stockQuantity || 0) < 1) {
+        const minAddQty = this.minAddQtyForProduct(false);
+        const stockQuantity = product.stockQuantity || 0;
+        if (!this.skipStockCheck && stockQuantity < minAddQty) {
             this.messageService.add({
                 severity: 'warn',
                 summary: 'Stock',
@@ -4596,10 +4602,15 @@ export class PosComponent implements OnInit, OnDestroy {
             return;
         }
 
+        const initialQty =
+            !this.skipStockCheck && this.allowDecimalQty && stockQuantity < 1
+                ? roundSaleQty(stockQuantity, true)
+                : 1;
+
         this.cart.push({
             productId: product.id,
             productName: product.name,
-            quantity: 1,
+            quantity: initialQty,
             unitPrice,
             retailPrice,
             wholesalePrice,
@@ -4626,11 +4637,58 @@ export class PosComponent implements OnInit, OnDestroy {
     }
 
     onCustomerSelected(): void {
-        for (const line of this.cart) {
-            line.unitPrice = this.resolveUnitPrice(line.retailPrice, line.wholesalePrice);
-        }
+        this.applyCustomerPricingAndQtyRules();
         void this.loadSavedAddressesForPosCustomer();
         this.focusSearch();
+    }
+
+    get allowDecimalQty(): boolean {
+        const customer = this.customers.find((c) => c.id === this.customerId);
+        return allowsDecimalSaleQty(customer?.customerType);
+    }
+
+    lineAllowsDecimalQty(line: PosCartLine): boolean {
+        return allowsDecimalSaleQty(
+            this.customers.find((c) => c.id === this.customerId)?.customerType,
+            this.isDealCartLine(line)
+        );
+    }
+
+    qtyMaxFractionDigits(line: PosCartLine): number {
+        return qtyMaxFractionDigits(this.lineAllowsDecimalQty(line));
+    }
+
+    private minAddQtyForProduct(isDeal: boolean): number {
+        return minSaleQty(
+            allowsDecimalSaleQty(
+                this.customers.find((c) => c.id === this.customerId)?.customerType,
+                isDeal
+            )
+        );
+    }
+
+    private normalizeLineQty(line: PosCartLine, qty: number): number {
+        return roundSaleQty(qty, this.lineAllowsDecimalQty(line));
+    }
+
+    private applyCustomerPricingAndQtyRules(): void {
+        let roundedWholesaleQty = false;
+        for (const line of this.cart) {
+            line.unitPrice = this.resolveUnitPrice(line.retailPrice, line.wholesalePrice);
+            const nextQty = this.normalizeLineQty(line, line.quantity);
+            if (nextQty !== line.quantity) {
+                line.quantity = Math.max(this.getMinQty(line), nextQty);
+                roundedWholesaleQty = true;
+            }
+        }
+
+        if (roundedWholesaleQty) {
+            this.messageService.add({
+                severity: 'info',
+                summary: 'Quantity',
+                detail: 'Wholesale quantity was rounded to a whole number.',
+            });
+        }
     }
 
     async loadDeliveryAreasForPos(): Promise<void> {
@@ -4748,8 +4806,9 @@ export class PosComponent implements OnInit, OnDestroy {
     }
 
     getMinQty(line: PosCartLine): number {
+        const saleMin = minSaleQty(this.lineAllowsDecimalQty(line));
         if (!this.isRestaurantMode) {
-            return 0.01;
+            return saleMin;
         }
         // Waiter/Cashier cannot go below already-printed KOT qty; admin can deduct to zero.
         if (
@@ -4758,7 +4817,7 @@ export class PosComponent implements OnInit, OnDestroy {
         ) {
             return line.printedQuantity || line.quantity || 1;
         }
-        return 0.01;
+        return saleMin;
     }
 
     bumpQty(line: PosCartLine, delta: number): void {
@@ -4792,7 +4851,7 @@ export class PosComponent implements OnInit, OnDestroy {
             return;
         }
 
-        const value = Number(qty);
+        const value = this.normalizeLineQty(line, Number(qty));
         const min = this.getMinQty(line);
         if (this.isRestaurantMode && this.cannotDeductAfterKot && value < min) {
             this.messageService.add({
@@ -4817,16 +4876,21 @@ export class PosComponent implements OnInit, OnDestroy {
     }
 
     private applyQty(line: PosCartLine, qty: number): void {
-        if (!this.skipStockCheck && qty > line.stockQuantity) {
+        let next = this.normalizeLineQty(line, qty);
+        if (!this.skipStockCheck && next > line.stockQuantity) {
             this.messageService.add({
                 severity: 'warn',
                 summary: 'Stock',
                 detail: 'Insufficient stock',
             });
-            line.quantity = line.stockQuantity;
+            next = this.normalizeLineQty(line, line.stockQuantity);
+            if (!this.lineAllowsDecimalQty(line)) {
+                next = Math.floor(line.stockQuantity);
+            }
+            line.quantity = Math.max(this.getMinQty(line), next);
             return;
         }
-        line.quantity = qty;
+        line.quantity = next;
     }
 
     removeLine(line: PosCartLine): void {
