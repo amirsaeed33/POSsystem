@@ -97,6 +97,9 @@ $prodSettings = @{
 }
 if (Test-Path $backupSettings) {
     $prev = Get-Content $backupSettings -Raw | ConvertFrom-Json
+    if ($prev.ConnectionStrings -and $prev.ConnectionStrings.Default) {
+        $prodSettings.ConnectionStrings.Default = [string]$prev.ConnectionStrings.Default
+    }
     if ($prev.Authentication -and $prev.Authentication.JwtBearer -and $prev.Authentication.JwtBearer.SecurityKey) {
         $prodSettings.Authentication.JwtBearer.SecurityKey = [string]$prev.Authentication.JwtBearer.SecurityKey
     }

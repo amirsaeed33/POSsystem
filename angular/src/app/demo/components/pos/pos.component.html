@@ -1,4 +1,16 @@
 ﻿<div class="pos-page pos-page--restaurant">
+    <div class="pos-mobile-nav">
+        <button
+            type="button"
+            class="pos-mobile-back"
+            (click)="goBackFromPos()"
+            aria-label="Back"
+        >
+            <i class="pi pi-arrow-left"></i>
+            <span>Back</span>
+        </button>
+    </div>
+
     <!-- Waiter: currently assigned open/billed tables & car orders -->
     <div *ngIf="isWaiter" class="pos-waiter-assigned card mb-3">
         <div class="pos-waiter-assigned-head">

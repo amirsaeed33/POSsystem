@@ -40,6 +40,7 @@ import { StaffService } from 'src/app/demo/service/staff.service';
 import { DealService } from 'src/app/demo/service/deal.service';
 import { DealDto } from 'src/app/demo/api/deal';
 import { AuthService } from 'src/app/demo/service/auth.service';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RestaurantTakeawayAlarmService } from 'src/app/demo/service/restaurant-takeaway-alarm.service';
 import { ThermalPrintService } from 'src/app/demo/service/thermal-print.service';
@@ -366,6 +367,7 @@ export class PosComponent implements OnInit, OnDestroy {
         private authService: AuthService,
         private route: ActivatedRoute,
         private router: Router,
+        private location: Location,
         public thermalPrintService: ThermalPrintService,
         public takeawayAlarmService: RestaurantTakeawayAlarmService,
         private customerService: CustomerService,
@@ -418,6 +420,15 @@ export class PosComponent implements OnInit, OnDestroy {
 
     get isWaiter(): boolean {
         return this.isRestaurantMode && this.authService.isWaiter();
+    }
+
+    /** Mobile POS hides the breadcrumb, so Back returns to the previous app page. */
+    goBackFromPos(): void {
+        if (window.history.length > 1) {
+            this.location.back();
+            return;
+        }
+        void this.router.navigateByUrl(this.authService.getHomeRoute());
     }
 
     get isCashier(): boolean {
