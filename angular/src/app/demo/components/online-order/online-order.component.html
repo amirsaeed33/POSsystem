@@ -441,26 +441,28 @@
                         [class.active]="isCategorySelected(cat)"
                         (click)="selectCategory(cat, $event)"
                     >
-                        <div class="circle-avatar-box">
-                            <img
-                                *ngIf="getCategoryVisual(cat).image"
-                                [src]="getCategoryVisual(cat).image"
-                                [alt]="cat"
-                                class="circle-cat-img"
-                                loading="lazy"
-                                (error)="onCategoryThumbError($event, cat)"
-                            />
-                            <div
-                                *ngIf="!getCategoryVisual(cat).image"
-                                class="circle-cat-icon-fallback"
-                                [style.background-color]="getCategoryVisual(cat).color"
-                            >
-                                <i [class]="getCategoryVisual(cat).icon"></i>
+                        <span class="circle-avatar-wrap">
+                            <div class="circle-avatar-box">
+                                <img
+                                    *ngIf="getCategoryVisual(cat).image"
+                                    [src]="getCategoryVisual(cat).image"
+                                    [alt]="cat"
+                                    class="circle-cat-img"
+                                    loading="lazy"
+                                    (error)="onCategoryThumbError($event, cat)"
+                                />
+                                <div
+                                    *ngIf="!getCategoryVisual(cat).image"
+                                    class="circle-cat-icon-fallback"
+                                    [style.background-color]="getCategoryVisual(cat).color"
+                                >
+                                    <i [class]="getCategoryVisual(cat).icon"></i>
+                                </div>
                             </div>
                             <span class="active-check-badge" *ngIf="isCategorySelected(cat)">
-                                <i class="pi pi-check text-xs"></i>
+                                <i class="pi pi-check"></i>
                             </span>
-                        </div>
+                        </span>
                         <span class="circle-cat-name">{{ cat }}</span>
                     </button>
                 </div>
